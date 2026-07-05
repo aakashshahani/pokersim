@@ -42,7 +42,8 @@ def render_view(
         lines.append("Action so far this hand: " + _format_history(view.history))
 
     if equity is not None:
-        lines.append(f"Tool: estimated equity vs {len(opponents)} opponent(s) = {equity:.1%}")
+        basis = "opponents' likely hands" if view.board else f"{len(opponents)} opponent(s)"
+        lines.append(f"Tool: estimated equity vs {basis} = {equity:.1%}")
         if legal.to_call > 0:
             from ..tools import required_equity
 

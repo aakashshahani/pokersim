@@ -4,7 +4,30 @@ from __future__ import annotations
 
 import random
 
-from pokersim.tools import exact_equities, monte_carlo_equity, pot_odds, required_equity
+from pokersim.tools import (
+    exact_equities,
+    monte_carlo_equity,
+    pot_odds,
+    range_equity,
+    required_equity,
+)
+
+
+def test_range_equity_drops_against_a_tighter_opponent():
+    # Same hero and board; a tight opponent (top 8%) is stronger than a wide one (top
+    # 90%), so hero's equity must be lower against the tight range.
+    hero, board = ("Kh", "Qd"), ("2c", "7d", "9s")
+    wide = range_equity(hero, board, [0.9], iters=2500, rng=random.Random(1))
+    tight = range_equity(hero, board, [0.08], iters=2500, rng=random.Random(1))
+    assert tight < wide
+
+
+def test_range_equity_matches_random_when_range_is_everything():
+    # A "range" of 100% is just a random hand, so it should land near monte_carlo_equity.
+    hero, board = ("Ah", "Ks"), ("Ad", "7c", "2h")
+    r = range_equity(hero, board, [1.0], iters=3000, rng=random.Random(2))
+    mc = monte_carlo_equity(hero, board, 1, 3000, rng=random.Random(2))
+    assert abs(r - mc) < 0.06
 
 
 def test_exact_equities_sum_to_one_and_favor_the_best_hand():

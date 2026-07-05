@@ -6,7 +6,8 @@ testable. An LLM agent's job is to decide *whether* to trust these numbers and w
 to do with them, never to compute them itself.
 """
 
-from .equity import exact_equities, monte_carlo_equity
+from .equity import exact_equities, monte_carlo_equity, range_equity
 from .pot_odds import pot_odds, required_equity
 
-__all__ = ["monte_carlo_equity", "exact_equities", "pot_odds", "required_equity"]
+__all__ = ["monte_carlo_equity", "exact_equities", "range_equity",
+           "pot_odds", "required_equity"]

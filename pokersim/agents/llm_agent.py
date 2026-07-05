@@ -23,10 +23,11 @@ import re
 import time
 
 from ..seats.base import Seat
-from ..tools import monte_carlo_equity
+from ..tools import monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
 from .llm import LLMClient
 from .prompt import render_view
+from .ranges import estimate_opponent_ranges
 
 _SYSTEM = (
     "You are a disciplined poker player at a No-Limit Texas Hold'em table. "
@@ -100,8 +101,14 @@ class LLMSeat(Seat):
 
     def decide(self, view: SeatView) -> Action:
         self.n_decisions += 1
-        n_opp = max(1, sum(view.active) - 1)
-        equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
+        # Range-aware equity: vs the hands opponents would actually play, not random cards.
+        if view.street == "preflop":
+            n_opp = max(1, sum(view.active) - 1)
+            equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
+        else:
+            ranges = estimate_opponent_ranges(view, self.memory)
+            equity = range_equity(view.hole_cards, view.board, ranges,
+                                  max(400, self.iters // 2), self._rng)
         reads = (
             self.memory.read_opponents(view.seat_name, view.opponent_names())
             if self.memory else ""

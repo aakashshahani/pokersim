@@ -15,8 +15,9 @@ from __future__ import annotations
 import random
 
 from ..seats.base import Seat
-from ..tools import monte_carlo_equity, required_equity
+from ..tools import monte_carlo_equity, range_equity, required_equity
 from ..types import Action, ActionType, SeatView
+from .ranges import estimate_opponent_ranges
 
 
 class EquitySeat(Seat):
@@ -27,12 +28,14 @@ class EquitySeat(Seat):
         looseness: float = 0.5,
         iters: int = 1500,
         rng: random.Random | None = None,
+        memory=None,
     ) -> None:
         super().__init__(name)
         self.aggression = aggression  # 0 = timid, 1 = pushy; shifts sizing/continue bars
         self.looseness = looseness    # 0 = only premiums preflop, 1 = almost any two
         self.iters = iters
         self._rng = rng or random.Random()
+        self.memory = memory          # optional, for range-aware equity from reads
         self.last_reasoning: str = ""  # a short rationale, so the UI panel has content
 
     def decide(self, view: SeatView) -> Action:
@@ -67,9 +70,11 @@ class EquitySeat(Seat):
 
     def _postflop(self, view: SeatView) -> Action:
         legal = view.legal
-        n_opp = max(1, sum(view.active) - 1)
-        equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
-        self.last_reasoning = f"~{equity:.0%} equity vs {n_opp}"
+        # Range-aware: weight opponents by the hands they'd actually play here.
+        ranges = estimate_opponent_ranges(view, self.memory)
+        equity = range_equity(view.hole_cards, view.board, ranges,
+                              max(300, self.iters // 3), self._rng)
+        self.last_reasoning = f"~{equity:.0%} equity vs {len(ranges)} range(s)"
 
         # A higher aggression lowers the bar for continuing and for raising.
         value_bar = 0.72 - 0.15 * self.aggression   # raise for value above this

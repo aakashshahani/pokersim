@@ -66,8 +66,8 @@ def _build_seats(persona_keys, engine, memory, chat):
         name = f"{p.name}"
         rng = random.Random(i + 1)
         if engine == "eq":
-            seats.append(EquitySeat(name, aggression=p.aggression,
-                                    looseness=looseness(key), iters=300, rng=rng))
+            seats.append(EquitySeat(name, aggression=p.aggression, looseness=looseness(key),
+                                    iters=300, rng=rng, memory=memory))
         else:
             provider, _, model = engine.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS.get(provider, ""),
