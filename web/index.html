@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>pokersim - live table</title>
+<style>
+  :root { --felt:#0b6b3a; --felt2:#074a28; --ink:#0d1117; --panel:#161b22; --fg:#c9d1d9; --dim:#6e7681; --gold:#d2a83c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--ink); color:var(--fg); display:flex; height:100vh; }
+  #stage { flex:1; position:relative; padding:20px; }
+  .table { position:absolute; inset:6% 6% 8% 6%; border-radius:48% / 46%;
+    background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt2) 90%);
+    box-shadow: inset 0 0 60px rgba(0,0,0,.5), 0 0 0 14px #3b2412, 0 0 0 16px #1c1108; }
+  .center { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); text-align:center; }
+  .board { display:flex; gap:8px; justify-content:center; min-height:70px; }
+  .pot { margin-top:10px; color:var(--gold); font-weight:600; letter-spacing:.5px; }
+  .card { width:46px; height:64px; border-radius:6px; background:#fbfbfb; color:#111;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:20px;
+    box-shadow:0 2px 6px rgba(0,0,0,.4); }
+  .card.red { color:#c0392b; }
+  .card.back { background:linear-gradient(135deg,#2b6cb0,#1a365d); color:transparent; }
+  .card.sm { width:34px; height:48px; font-size:15px; }
+  .seat { position:absolute; width:150px; transform:translate(-50%,-50%); text-align:center; }
+  .pod { background:var(--panel); border:1px solid #30363d; border-radius:10px; padding:8px; }
+  .pod.acting { border-color:var(--gold); box-shadow:0 0 12px rgba(210,168,60,.6); }
+  .pod.out { opacity:.35; }
+  .name { font-weight:600; font-size:14px; }
+  .stack { color:var(--gold); font-size:13px; }
+  .hole { display:flex; gap:4px; justify-content:center; margin-top:6px; min-height:48px; }
+  .bet { margin-top:4px; color:#e0b050; font-size:12px; min-height:16px; }
+  .bubble { font-size:11px; color:var(--dim); margin-top:4px; min-height:14px; font-style:italic; }
+  .btn-d { position:absolute; right:-6px; top:-6px; width:22px; height:22px; border-radius:50%;
+    background:#fff; color:#111; font-weight:700; font-size:12px; display:flex; align-items:center; justify-content:center; }
+  #side { width:340px; background:var(--panel); border-left:1px solid #30363d; display:flex; flex-direction:column; }
+  #controls { padding:12px; border-bottom:1px solid #30363d; }
+  #controls label { font-size:12px; color:var(--dim); display:block; margin:6px 0 2px; }
+  #controls input, #controls select { width:100%; background:var(--ink); color:var(--fg); border:1px solid #30363d; border-radius:6px; padding:6px; }
+  #controls .row { display:flex; gap:8px; }
+  button { background:var(--gold); color:#111; border:0; border-radius:6px; padding:8px 12px; font-weight:600; cursor:pointer; margin-top:10px; width:100%; }
+  #feed { flex:1; overflow-y:auto; padding:12px; font-size:13px; line-height:1.5; }
+  .log-act { color:var(--fg); }
+  .log-com { color:var(--gold); }
+  .log-res { color:#7ee787; font-weight:600; }
+  .log-out { color:#f0883e; }
+  h1 { font-size:15px; margin:0 0 8px; }
+  .chk { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--dim); }
+  .chk input { width:auto; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div class="table"></div>
+    <div class="center">
+      <div id="board" class="board"></div>
+      <div id="pot" class="pot">Pot: 0</div>
+    </div>
+    <div id="seats"></div>
+  </div>
+
+  <div id="side">
+    <div id="controls">
+      <h1>pokersim &mdash; live table</h1>
+      <label>Players (persona keys, comma-separated)</label>
+      <input id="personas" value="tag,lag,maniac,fish" />
+      <div class="row">
+        <div style="flex:1"><label>Engine</label>
+          <input id="engine" value="eq" title="eq (free) or ollama:llama3.2:3b" /></div>
+        <div style="width:90px"><label>Stack</label><input id="stack" value="300" /></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>Speed (s/action)</label><input id="delay" value="0.7" /></div>
+        <div style="flex:1"><label>Reveal cards</label>
+          <select id="reveal"><option value="1">yes (broadcast)</option><option value="0">no</option></select></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="audio" /> speak commentary (Web Speech)</label>
+      <button id="start">Start table</button>
+    </div>
+    <div id="feed"></div>
+  </div>
+
+<script>
+const $ = s => document.querySelector(s);
+const seatsEl = $("#seats"), boardEl = $("#board"), potEl = $("#pot"), feedEl = $("#feed");
+let pods = {}, order = [], ws = null;
+
+function cardEl(code, small) {
+  const d = document.createElement("div");
+  d.className = "card" + (small ? " sm" : "");
+  if (!code) { d.classList.add("back"); d.textContent = "?"; return d; }
+  const suit = code.slice(-1), rank = code.slice(0, -1);
+  const sym = { h:"♥", d:"♦", s:"♠", c:"♣" }[suit] || suit;
+  if (suit === "h" || suit === "d") d.classList.add("red");
+  d.textContent = rank + sym;
+  return d;
+}
+
+function layoutSeats(players) {
+  seatsEl.innerHTML = ""; pods = {}; order = players.map(p => p.name);
+  const n = players.length, stage = $("#stage").getBoundingClientRect();
+  players.forEach((p, i) => {
+    const ang = Math.PI/2 + (i * 2*Math.PI / n);       // start at bottom, go around
+    const x = 50 + 44 * Math.cos(ang), y = 52 + 42 * Math.sin(ang);
+    const seat = document.createElement("div");
+    seat.className = "seat"; seat.style.left = x + "%"; seat.style.top = y + "%";
+    seat.innerHTML = `<div class="pod" style="position:relative">
+      <div class="btn-d" style="display:none">D</div>
+      <div class="name">${p.name}</div>
+      <div class="stack">${p.stack}</div>
+      <div class="hole"></div><div class="bet"></div><div class="bubble"></div></div>`;
+    seatsEl.appendChild(seat);
+    pods[p.name] = seat;
+    renderHole(p.name, p.cards);
+  });
+}
+
+function renderHole(name, cards) {
+  const h = pods[name].querySelector(".hole"); h.innerHTML = "";
+  (cards && cards.length ? cards : [null, null]).forEach(c => h.appendChild(cardEl(c, true)));
+}
+function pod(name){ return pods[name] ? pods[name].querySelector(".pod") : null; }
+function log(cls, text){ const d=document.createElement("div"); d.className=cls; d.textContent=text; feedEl.appendChild(d); feedEl.scrollTop=feedEl.scrollHeight; }
+
+function handle(ev) {
+  if (ev.type === "hand_start") {
+    feedEl.innerHTML = ""; boardEl.innerHTML = "";
+    layoutSeats(ev.players); potEl.textContent = "Pot: " + ev.pot;
+    const btnName = ev.players[ev.button] && ev.players[ev.button].name;
+    if (btnName) pods[btnName].querySelector(".btn-d").style.display = "flex";
+    log("log-com", `--- Hand ${ev.hand+1} ---`);
+  }
+  else if (ev.type === "street") {
+    boardEl.innerHTML = ""; ev.board.forEach(c => boardEl.appendChild(cardEl(c)));
+    potEl.textContent = "Pot: " + ev.pot;
+  }
+  else if (ev.type === "action") {
+    Object.values(pods).forEach(s => s.querySelector(".pod").classList.remove("acting"));
+    const p = pod(ev.name);
+    if (p) {
+      p.querySelector(".stack").textContent = ev.stacks[ev.seat];
+      p.querySelector(".bet").textContent = ev.bets[ev.seat] ? ("bet " + ev.bets[ev.seat]) : "";
+      p.querySelector(".bubble").textContent = ev.talk || ev.reasoning || "";
+    }
+    const a = ev.action, verb = a.type === "raise" ? ("raises to " + a.amount) : a.type.replace("_","/");
+    log("log-act", `${ev.name} ${verb}`);
+    potEl.textContent = "Pot: " + ev.pot;
+  }
+  else if (ev.type === "showdown") {
+    boardEl.innerHTML = ""; ev.board.forEach(c => boardEl.appendChild(cardEl(c)));
+    for (const [name, cards] of Object.entries(ev.shown)) renderHole(name, cards);
+  }
+  else if (ev.type === "result") {
+    ev.final_stacks.forEach((s, i) => { const nm = order[i]; if (pod(nm)) pod(nm).querySelector(".stack").textContent = s; });
+    log("log-res", `${ev.winner} wins the pot`);
+    order.forEach((nm, i) => { if (ev.final_stacks[i] === 0 && pod(nm)) pod(nm).classList.add("out"); });
+  }
+  else if (ev.type === "commentary") {
+    ev.lines.forEach(l => log("log-com", "“" + l + "”"));
+    if ($("#audio").checked && ev.lines.length && window.speechSynthesis) {
+      speechSynthesis.speak(new SpeechSynthesisUtterance(ev.lines.join(" ")));
+    }
+  }
+  else if (ev.type === "session_end") {
+    log("log-res", `Session over in ${ev.hands} hands. Winner: ${ev.standings[0][0]}`);
+  }
+}
+
+$("#start").onclick = () => {
+  if (ws) ws.close();
+  const p = new URLSearchParams({
+    personas: $("#personas").value, engine: $("#engine").value,
+    stack: $("#stack").value, delay: $("#delay").value, reveal: $("#reveal").value,
+  });
+  ws = new WebSocket(`ws://${location.host}/ws?` + p.toString());
+  ws.onmessage = e => handle(JSON.parse(e.data));
+  ws.onclose = () => log("log-out", "(disconnected)");
+};
+</script>
+</body>
+</html>

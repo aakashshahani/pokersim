@@ -16,6 +16,12 @@ It is also **free to run**: the tools are pure Python and the LLM client talks t
 OpenAI-compatible endpoint, so local Ollama models cost nothing. You never need a paid
 API, even for model-vs-model matches.
 
+![the live web table](docs/table.png)
+
+*The live web table (`python scripts/serve.py`): agents play in the browser with their
+reasoning shown on each pod and the action streamed live. Below, the same thing in the
+terminal.*
+
 ![demo](docs/demo.gif)
 
 ## The core idea
@@ -70,7 +76,7 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 59 tests
+pytest -q                         # 64 tests
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -95,6 +101,14 @@ python scripts/replay.py data/h.jsonl --hand 0
 
 # watch different models play each other (needs Ollama)
 python scripts/evaluate.py --base-hands 40 --engine ollama:llama3.2:3b tag maniac gto
+```
+
+The live web table (a real-time browser view with a reasoning panel and optional spoken
+commentary via the Web Speech API):
+
+```bash
+pip install -e ".[web]"           # FastAPI + uvicorn
+python scripts/serve.py           # then open http://localhost:8000
 ```
 
 ## Example output
@@ -140,8 +154,11 @@ pokersim/
   coach.py          real-time advice and post-hand review for a human
   evaluation.py     bb/100 with confidence intervals and variance reduction
   replay.py         reconstruct a saved hand step by step from its history record
-tests/              59 tests, run in CI on every push
-scripts/            runnable demos (see Quick start), plus replay.py and make_gif.py
+  stream.py         event-emitting runner that feeds the live web view
+  server.py         FastAPI backend: serves the table and streams a game over WebSocket
+web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
+tests/              64 tests, run in CI on every push
+scripts/            runnable demos (see Quick start), plus serve.py, replay.py, screenshot.py
 ```
 
 ## Notes
@@ -161,7 +178,7 @@ scripts/            runnable demos (see Quick start), plus replay.py and make_gi
 - Phase 2, a table of personas run by LangGraph, with structured opponent memory. Done.
 - Phase 3, the analyst/commentator (TTS-ready) plus a human coach and interactive play. Done.
 - Phase 4, the eval harness: bb/100 with confidence intervals and variance reduction. Done.
-- Phase 5, a web table (PokerStars-style) with a live reasoning panel and audio commentary.
+- Phase 5, a web table (PokerStars-style) with a live reasoning panel and audio commentary. Done.
 - Phase 6, make the environment swappable and publish the numbers.
 
 ## License

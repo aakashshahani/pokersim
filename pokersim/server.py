@@ -1,0 +1,123 @@
+"""FastAPI backend for the live web table.
+
+Serves the single-page table UI and streams a game over a WebSocket. The game loop is
+synchronous (and an LLM seat can block on the network), so it runs in a background
+thread and pushes events onto an asyncio queue that the socket drains. The browser
+renders the table from those events.
+
+    uvicorn pokersim.server:app --reload
+    # then open http://localhost:8000
+
+Not imported by the package or the tests, so FastAPI stays an optional extra.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import random
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+
+from .agents import EquitySeat, LLMSeat
+from .agents.llm import LLMClient, LLMConfig, PROVIDERS
+from .commentary import TemplateCommentator
+from .memory import TableMemory
+from .personas import PERSONAS, get
+from .stream import play_hand_streaming
+
+app = FastAPI(title="pokersim")
+_WEB = Path(__file__).resolve().parent.parent / "web"
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(_WEB / "index.html")
+
+
+@app.get("/personas")
+def personas() -> dict:
+    return {k: p.name for k, p in PERSONAS.items()}
+
+
+def _build_seats(persona_keys, engine, memory):
+    seats = []
+    for i, key in enumerate(persona_keys):
+        p = get(key)
+        name = f"{p.name}"
+        rng = random.Random(i + 1)
+        if engine == "eq":
+            seats.append(EquitySeat(name, aggression=p.aggression, iters=300, rng=rng))
+        else:
+            provider, _, model = engine.partition(":")
+            cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS.get(provider, ""),
+                            api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
+            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=250,
+                                 memory=memory, rng=rng))
+    return seats
+
+
+def _run_session(cfg: dict, emit) -> None:
+    """Play a persistent-stack session, emitting events. Runs in a worker thread."""
+    keys = cfg["personas"]
+    memory = TableMemory(names=[get(k).name for k in keys])
+    seats = _build_seats(keys, cfg["engine"], memory)
+    caster = TemplateCommentator()
+    stacks = {s.name: cfg["stack"] for s in seats}
+    blinds = (1, 2)
+
+    hand_no = 0
+    while sum(v > 0 for v in stacks.values()) >= 2 and hand_no < cfg["max_hands"]:
+        alive = [s for s in seats if stacks[s.name] > 0]
+        k = hand_no % len(alive)
+        lineup = alive[k:] + alive[:k]
+        lineup_stacks = [stacks[s.name] for s in lineup]
+        result = play_hand_streaming(
+            lineup, lineup_stacks, blinds, emit,
+            seed=cfg["seed"] + hand_no, memory=memory, hand_number=hand_no,
+            reveal=cfg["reveal"], delay=cfg["delay"],
+        )
+        for s, fin in zip(lineup, result.final_stacks):
+            stacks[s.name] = fin
+        memory.record_result({s.name: p for s, p in zip(lineup, result.payoffs)})
+        emit({"type": "commentary", "lines": caster.narrate(result.record, memory)})
+        hand_no += 1
+
+    standings = sorted(stacks.items(), key=lambda kv: kv[1], reverse=True)
+    emit({"type": "session_end", "standings": standings, "hands": hand_no})
+    emit({"type": "__done__"})
+
+
+@app.websocket("/ws")
+async def ws(sock: WebSocket) -> None:
+    await sock.accept()
+    q = sock.query_params
+    cfg = {
+        "personas": (q.get("personas") or "tag,lag,maniac,fish").split(","),
+        "engine": q.get("engine", "eq"),
+        "stack": int(q.get("stack", 300)),
+        "delay": float(q.get("delay", 0.7)),
+        "reveal": q.get("reveal", "1") != "0",
+        "seed": int(q.get("seed", 0)),
+        "max_hands": int(q.get("max_hands", 60)),
+    }
+
+    loop = asyncio.get_event_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def emit(event: dict) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, event)
+
+    threading.Thread(target=_run_session, args=(cfg, emit), daemon=True).start()
+
+    try:
+        while True:
+            event = await queue.get()
+            if event.get("type") == "__done__":
+                break
+            await sock.send_json(event)
+    except WebSocketDisconnect:
+        pass

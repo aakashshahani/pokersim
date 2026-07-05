@@ -31,11 +31,13 @@ class EquitySeat(Seat):
         self.aggression = aggression  # 0 = timid, 1 = pushy; shifts thresholds
         self.iters = iters
         self._rng = rng or random.Random()
+        self.last_reasoning: str = ""  # a short rationale, so the UI panel has content
 
     def decide(self, view: SeatView) -> Action:
         legal = view.legal
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
+        self.last_reasoning = f"~{equity:.0%} equity vs {n_opp}"
 
         # A higher aggression lowers the bar for continuing and for raising.
         value_bar = 0.72 - 0.15 * self.aggression   # raise for value above this
