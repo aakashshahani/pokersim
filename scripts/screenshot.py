@@ -30,9 +30,9 @@ def main():
         page = browser.new_page(viewport={"width": 1280, "height": 760})
         page.goto(args.url, wait_until="networkidle")
         # Configure a lively table and start it.
-        page.fill("#personas", "tag,lag,maniac,fish")
+        page.fill("#personas", "tag,lag,maniac,fish,gto")
         page.fill("#delay", "0")
-        page.click("#start")
+        page.click("#go")
         # Wait until a few actions have streamed so cards, pot, and log are populated.
         page.wait_for_function(
             "() => document.querySelectorAll('#feed div').length >= %d" % args.actions,

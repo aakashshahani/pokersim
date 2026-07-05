@@ -77,8 +77,12 @@ def play_hand_streaming(
     emit({"type": "showdown", "board": record["board"], "shown": record["showdown"]})
 
     payoffs = hand.payoffs()
-    winner = record["players"][max(range(len(payoffs)), key=lambda i: payoffs[i])]
-    emit({"type": "result", "payoffs": payoffs, "winner": winner,
+    players = record["players"]
+    winner = players[max(range(len(payoffs)), key=lambda i: payoffs[i])]
+    winners = [n for n, p in zip(players, payoffs) if p > 0]
+    pot_won = sum(-p for p in payoffs if p < 0)
+    emit({"type": "result", "payoffs": payoffs, "winner": winner, "winners": winners,
+          "winning_hand": _winning_hand(record), "pot": pot_won,
           "final_stacks": hand.final_stacks()})
 
     return HandResult(payoffs=payoffs, final_stacks=hand.final_stacks(),
@@ -88,3 +92,20 @@ def play_hand_streaming(
 def _short(hand: PokerHand, seat: int):
     from .engine import _card
     return [_card(c) for c in hand.state.hole_cards[seat]]
+
+
+def _winning_hand(record: dict) -> str | None:
+    """Name the best hand shown at showdown (e.g. 'Full House'), or None if uncontested."""
+    board, shown = record.get("board", []), record.get("showdown", {})
+    if len(board) < 3 or len(shown) < 2:
+        return None
+    from treys import Card as TCard
+    from treys import Evaluator as TEvaluator
+    ev = TEvaluator()
+    tboard = [TCard.new(c) for c in board[:5]]
+    best = None
+    for cards in shown.values():
+        if len(cards) == 2:
+            r = ev.evaluate(tboard, [TCard.new(cards[0]), TCard.new(cards[1])])
+            best = r if best is None else min(best, r)
+    return ev.class_to_string(ev.get_rank_class(best)) if best is not None else None
