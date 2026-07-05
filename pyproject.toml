@@ -1,0 +1,16 @@
+[project]
+name = "pokersim"
+version = "0.1.0"
+description = "A deterministic multi-seat poker engine — Phase 0 core for a multi-agent AI poker simulator."
+requires-python = ">=3.11"
+dependencies = [
+    "pokerkit>=0.7,<0.8",
+    "treys>=0.1.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
