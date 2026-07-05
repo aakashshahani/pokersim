@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import argparse  # noqa: E402
+import random  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
 from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
@@ -27,18 +28,20 @@ from pokersim.evaluation import format_results, run_match  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 
 
-def build(persona_keys, engine):
+def build(persona_keys, engine, seed):
     seats = []
-    for key in persona_keys:
+    for i, key in enumerate(persona_keys):
         p = get(key)
         name = f"{p.name}[{key}]"
+        # Seed each agent so the whole evaluation is reproducible, not just the deck.
+        rng = random.Random(seed * 1000 + i)
         if engine == "eq":
-            seats.append(EquitySeat(name, aggression=p.aggression, iters=500))
+            seats.append(EquitySeat(name, aggression=p.aggression, iters=500, rng=rng))
         else:
             provider, _, model = engine.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS[provider],
                             api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
-            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=400))
+            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=400, rng=rng))
     return seats
 
 
@@ -51,7 +54,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
-    players = build(args.personas, args.engine)
+    players = build(args.personas, args.engine, args.seed)
     n = len(players)
     total = args.base_hands * (1 if args.no_duplicate else n)
     print(f"Evaluating {n} players over {total} hands "
