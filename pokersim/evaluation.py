@@ -1,0 +1,116 @@
+"""The evaluation harness: turn noisy leaderboards into real numbers.
+
+Poker has brutal variance, so a raw "who won" over a few hands means nothing. This
+harness produces defensible results:
+
+  * bb/100 (big blinds won per 100 hands) per player, the standard win-rate unit,
+  * a 95% confidence interval on each, so you can see whether a difference is real,
+  * duplicate-hand variance reduction: every deck is replayed with the seat lineup
+    rotated, so each player faces the same cards from each position and raw card luck
+    cancels out. This is the same trick duplicate bridge uses, and it cuts the hands
+    needed for a given confidence dramatically,
+  * legality rate for LLM seats (how often the model proposed a legal action), a key
+    quality signal that is separate from win rate.
+
+Hands use a fixed reset stack (a cash-game format) so each hand is an independent
+sample and the statistics are clean. Everything is seeded and reproducible.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .graph import run_hand_graph
+from .seats.base import Seat
+
+
+@dataclass
+class PlayerResult:
+    name: str
+    hands: int
+    total_net: int
+    bb_per_100: float
+    ci95: float                 # plus/minus, in bb/100
+    legality_rate: float | None  # None for non-LLM seats
+
+    def significant(self) -> bool:
+        """Is this win rate distinguishable from break-even at 95%?"""
+        return abs(self.bb_per_100) > self.ci95
+
+
+def run_match(
+    players: list[Seat],
+    base_hands: int = 200,
+    *,
+    stack: int = 200,
+    bb: int = 2,
+    seed: int = 0,
+    duplicate: bool = True,
+    memory=None,
+    history=None,
+) -> list[PlayerResult]:
+    """Play a measured match and return per-player results.
+
+    With `duplicate` on, each of `base_hands` decks is played `len(players)` times with
+    the lineup rotated, so total hands per player is base_hands * len(players).
+    """
+    n = len(players)
+    block_size = n if duplicate else 1
+    # One "block" per base deck. In duplicate mode a block is the player's summed net
+    # across all n rotations of the same deck, so card luck is balanced within it and
+    # the block score reflects skill. Statistics are computed over blocks, which is what
+    # actually delivers the variance reduction.
+    blocks: dict[str, list[int]] = {p.name: [] for p in players}
+
+    for b in range(base_hands):
+        block_net = {p.name: 0 for p in players}
+        rotations = range(n) if duplicate else (b % n,)
+        for rot in rotations:
+            lineup = players[rot:] + players[:rot]
+            # Same seed => same deck across the rotations of this base hand.
+            result = run_hand_graph(
+                lineup, [stack] * n, (1, bb),
+                seed=seed + b, memory=memory, history=history,
+            )
+            for pos, p in enumerate(lineup):
+                block_net[p.name] += result.payoffs[pos]
+        for p in players:
+            blocks[p.name].append(block_net[p.name])
+
+    return [_summarize(p, blocks[p.name], bb, block_size) for p in players]
+
+
+def _summarize(player: Seat, blocks: list[int], bb: int, block_size: int) -> PlayerResult:
+    nb = len(blocks)
+    total = sum(blocks)
+    total_hands = nb * block_size
+    per_hand_mean = total / total_hands if total_hands else 0.0
+    bb100 = per_hand_mean / bb * 100
+
+    # Confidence interval from the spread of block scores (the reduced-variance unit).
+    if nb > 1:
+        mean_block = total / nb
+        var = sum((x - mean_block) ** 2 for x in blocks) / (nb - 1)
+        sem_block = (var ** 0.5) / (nb ** 0.5)
+    else:
+        sem_block = 0.0
+    ci95 = 1.96 * (sem_block / block_size) / bb * 100
+
+    legality = player.legality_rate() if hasattr(player, "legality_rate") else None
+    return PlayerResult(player.name, total_hands, total, bb100, ci95, legality)
+
+
+def format_results(results: list[PlayerResult]) -> str:
+    """A readable leaderboard, sorted by win rate, with confidence intervals."""
+    rows = sorted(results, key=lambda r: r.bb_per_100, reverse=True)
+    out = [f"{'player':<26}{'hands':>7}{'bb/100':>10}{'  95% CI':>12}{'  legal%':>9}"]
+    out.append("-" * 66)
+    for r in rows:
+        legal = f"{r.legality_rate:.0%}" if r.legality_rate is not None else "-"
+        star = " *" if r.significant() else ""
+        out.append(
+            f"{r.name:<26}{r.hands:>7}{r.bb_per_100:>10.1f}"
+            f"{'  +/- ' + format(r.ci95, '.1f'):>12}{legal:>9}{star}"
+        )
+    out.append("(* = win rate is statistically distinguishable from break-even)")
+    return "\n".join(out)

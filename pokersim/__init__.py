@@ -9,6 +9,7 @@ from .chat import TableChat
 from .coach import Advice, LLMCoach, TemplateCoach, coached_input, follow_coach
 from .commentary import LLMCommentator, TemplateCommentator, summarize_hand
 from .engine import IllegalActionError, PokerHand
+from .evaluation import PlayerResult, format_results, run_match
 from .graph import run_hand_graph
 from .history import HandHistory, read_hands
 from .memory import SeatStats, TableMemory
@@ -35,6 +36,9 @@ __all__ = [
     "Advice",
     "coached_input",
     "follow_coach",
+    "run_match",
+    "format_results",
+    "PlayerResult",
     "Action",
     "ActionType",
     "SeatView",
