@@ -42,7 +42,8 @@ def main():
     args = ap.parse_args()
 
     provider, _, model = args.model.partition(":")
-    cfg = LLMConfig(model=model, base_url=PROVIDERS[provider],
+    # Low temperature for a cleaner measurement: less decision noise, tighter intervals.
+    cfg = LLMConfig(model=model, base_url=PROVIDERS[provider], temperature=0.3,
                     api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
     p = get(args.persona)
     challenger = LLMSeat(f"{model} [{args.persona}]", LLMClient(cfg), persona=p.prompt,

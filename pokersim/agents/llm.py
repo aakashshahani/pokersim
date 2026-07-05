@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -83,18 +84,31 @@ class LLMClient:
             data=json.dumps(payload).encode(),
             headers={
                 "Content-Type": "application/json",
+                # Some hosted providers sit behind Cloudflare, which blocks the default
+                # python-urllib user agent; a real one gets through.
+                "User-Agent": "pokersim/1.0",
                 **({"Authorization": f"Bearer {self.config.api_key}"} if self.config.api_key else {}),
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(req, timeout=self.config.timeout) as resp:
-                data = json.loads(resp.read().decode())
-        except urllib.error.URLError as e:
-            raise LLMError(
-                f"could not reach {self.config.base_url} "
-                f"(is Ollama running / is the API key set?): {e}"
-            ) from e
+        # Retry on rate limits / transient errors so a 429 doesn't turn into a fallback
+        # action and quietly corrupt an evaluation.
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=self.config.timeout) as resp:
+                    data = json.loads(resp.read().decode())
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 500, 502, 503) and attempt < 3:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+                raise LLMError(f"{self.config.base_url} returned HTTP {e.code}: "
+                               f"{e.read().decode()[:200]}") from e
+            except urllib.error.URLError as e:
+                raise LLMError(
+                    f"could not reach {self.config.base_url} "
+                    f"(is Ollama running / is the API key set?): {e}"
+                ) from e
         try:
             return data["choices"][0]["message"]["content"]
         except (KeyError, IndexError) as e:
