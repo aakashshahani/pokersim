@@ -10,6 +10,7 @@ from .engine import IllegalActionError, PokerHand
 from .graph import run_hand_graph
 from .memory import SeatStats, TableMemory
 from .orchestrator import play_hand
+from .session import Session
 from .types import Action, ActionType, HandResult, LegalActions, SeatView
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "TableMemory",
     "SeatStats",
     "TableChat",
+    "Session",
     "Action",
     "ActionType",
     "SeatView",

@@ -48,7 +48,7 @@ def _act(state: HandState) -> dict[str, Any]:
     action = seats[seat].decide(view)
     hand.apply(action)                    # validates; raises on an illegal move
     if memory is not None:
-        memory.observe(seat, action, view)
+        memory.observe(view.seat_name, action, view)  # keyed by identity, not position
 
     return {"log": [(seat, action)], "running": hand.running}
 
@@ -85,7 +85,7 @@ def run_hand_graph(
     if seed is not None:
         random.seed(seed)
 
-    hand = PokerHand(starting_stacks, blinds, seed=seed)
+    hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
     init: HandState = {
         "hand": hand,
         "seats": seats,

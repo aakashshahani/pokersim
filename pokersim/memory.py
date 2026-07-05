@@ -1,9 +1,12 @@
-"""TableMemory: what each seat has been doing, so agents can adapt.
+"""TableMemory: what each player has been doing, so agents can adapt.
 
 This is deliberately NOT a vector store. Opponent modeling in poker is structured:
-how often does a seat voluntarily play a hand, how often does it raise preflop, how
-aggressive is it after the flop. We track those directly and turn them into a short
+how often does a player voluntarily play a hand, how often do they raise preflop, how
+aggressive are they after the flop. We track those directly and turn them into a short
 plain-language "read" that gets dropped into an agent's prompt.
+
+Stats are keyed by PLAYER NAME, not seat position, so a read follows a player even as
+they change seats, sit out, or bust across a session.
 
 Everything here is built from PUBLIC information only: the actions players take and
 the context they take them in. Folded hole cards are never seen, so nothing here can
@@ -27,6 +30,7 @@ class SeatStats:
     postflop_passive: int = 0     # calls after the flop
     folds: int = 0
     decisions: int = 0
+    hands_since_big_loss: int = 999  # small = recently stacked = tilt fuel
 
     def vpip_pct(self) -> float:
         return self.vpip / self.preflop_decisions if self.preflop_decisions else 0.0
@@ -46,19 +50,19 @@ class SeatStats:
 @dataclass
 class TableMemory:
     names: list[str]
-    stats: dict[int, SeatStats] = field(default_factory=dict)
-    # Hands since each seat last took a big loss. Large = calm; small = on tilt.
-    hands_since_big_loss: list[int] = field(default_factory=list)
+    stats: dict[str, SeatStats] = field(default_factory=dict)
+    tilt_hands: int = 3  # how many calm hands until a stacked player cools off
 
     def __post_init__(self) -> None:
-        for i in range(len(self.names)):
-            self.stats.setdefault(i, SeatStats())
-        if not self.hands_since_big_loss:
-            self.hands_since_big_loss = [999] * len(self.names)
+        for name in self.names:
+            self.stats.setdefault(name, SeatStats())
 
-    def observe(self, seat: int, action: Action, view: SeatView) -> None:
-        """Record one public action, with the context it was taken in."""
-        s = self.stats[seat]
+    def _stats(self, name: str) -> SeatStats:
+        return self.stats.setdefault(name, SeatStats())
+
+    def observe(self, name: str, action: Action, view: SeatView) -> None:
+        """Record one public action by `name`, with the context it was taken in."""
+        s = self._stats(name)
         s.decisions += 1
         preflop = view.street == "preflop"
 
@@ -78,49 +82,32 @@ class TableMemory:
         if action.type is ActionType.FOLD:
             s.folds += 1
 
-    def record_result(
-        self,
-        payoffs: list[int],
-        *,
-        bb: int = 2,
-        big_loss_bb: int = 25,
-        tilt_hands: int = 3,
-    ) -> None:
-        """Called at the end of a hand. Flags a seat as recently stacked (tilt fuel).
-
-        This is pure bookkeeping over public chip results, so it adds no model cost.
+    def record_result(self, results: dict[str, int], *, bb: int = 2, big_loss_bb: int = 25) -> None:
+        """Called at the end of a hand with each player's net chips. Flags big losers
+        as recently stacked (tilt fuel). Pure bookkeeping over public results, no cost.
         """
         threshold = big_loss_bb * bb
-        for i, p in enumerate(payoffs):
-            if p <= -threshold:
-                self.hands_since_big_loss[i] = 0
-            else:
-                self.hands_since_big_loss[i] += 1
-        self._tilt_hands = tilt_hands
+        for name, net in results.items():
+            s = self._stats(name)
+            s.hands_since_big_loss = 0 if net <= -threshold else s.hands_since_big_loss + 1
 
-    def on_tilt(self, seat: int) -> bool:
-        return self.hands_since_big_loss[seat] < getattr(self, "_tilt_hands", 3)
+    def on_tilt(self, name: str) -> bool:
+        return self._stats(name).hands_since_big_loss < self.tilt_hands
 
-    def read(self, seat: int, min_hands: int = 4) -> str:
-        """A short natural-language read on `seat`, or a note that it's too early."""
-        s = self.stats[seat]
+    def read(self, name: str, min_hands: int = 4) -> str:
+        """A short natural-language read on a player, or a note that it's too early."""
+        s = self._stats(name)
         if s.decisions < min_hands:
-            return f"{self.names[seat]}: not enough data yet"
-        style = _style_label(s)
+            return f"{name}: not enough data yet"
         return (
-            f"{self.names[seat]}: {style} "
+            f"{name}: {_style_label(s)} "
             f"(VPIP {s.vpip_pct():.0%}, PFR {s.pfr_pct():.0%}, "
             f"postflop aggression {s.aggression():.1f})"
         )
 
-    def read_opponents(self, hero: int, active: tuple[bool, ...]) -> str:
-        """Reads for every live opponent, formatted for a prompt block."""
-        lines = [
-            self.read(i)
-            for i in range(len(self.names))
-            if i != hero and active[i]
-        ]
-        return "\n".join(lines)
+    def read_opponents(self, hero: str, opponents: list[str]) -> str:
+        """Reads for the given live opponents, formatted for a prompt block."""
+        return "\n".join(self.read(name) for name in opponents if name != hero)
 
 
 def _style_label(s: SeatStats) -> str:

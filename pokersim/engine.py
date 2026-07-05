@@ -55,10 +55,13 @@ class PokerHand:
         blinds: tuple[int, int] = (1, 2),
         *,
         seed: int | None = None,
+        names: list[str] | None = None,
     ) -> None:
         self.starting_stacks = list(starting_stacks)
         self.blinds = blinds
         self._total_chips = sum(starting_stacks)
+        # Player identities per table position; default to generic seat labels.
+        self.names = list(names) if names else [f"seat{i}" for i in range(len(starting_stacks))]
 
         # pokerkit's Deck shuffles via the `random` module; seeding is handled by
         # the caller (see orchestrator) so whole tournaments are reproducible.
@@ -130,6 +133,7 @@ class PokerHand:
             button=self._button_index(),
             blinds=self.blinds,
             legal=self.legal_actions(),
+            names=tuple(self.names),
         )
 
     def _button_index(self) -> int:

@@ -68,7 +68,10 @@ class LLMSeat(Seat):
     def decide(self, view: SeatView) -> Action:
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
-        reads = self.memory.read_opponents(view.seat_index, view.active) if self.memory else ""
+        reads = (
+            self.memory.read_opponents(view.seat_name, view.opponent_names())
+            if self.memory else ""
+        )
         status = self.status_fn(view) if self.status_fn else ""
         chat_text = self.chat.recent_text() if self.chat is not None else ""
         prompt = render_view(view, equity, reads, status, chat_text)

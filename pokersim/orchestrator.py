@@ -33,7 +33,7 @@ def play_hand(
     if seed is not None:
         random.seed(seed)
 
-    hand = PokerHand(starting_stacks, blinds, seed=seed)
+    hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
     log: list[tuple[int, object]] = []
 
     while hand.running:

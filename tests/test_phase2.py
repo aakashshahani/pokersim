@@ -48,16 +48,16 @@ def test_personas_present_and_typed():
 
 
 def test_tilt_triggers_on_big_loss_and_decays():
-    mem = TableMemory(names=["a", "b"])
-    assert not mem.on_tilt(0)                      # calm to start
-    mem.record_result([-100, 100], bb=2, big_loss_bb=25, tilt_hands=3)
-    assert mem.on_tilt(0)                          # seat 0 got stacked -> tilt
-    assert not mem.on_tilt(1)                      # seat 1 won, stays calm
-    mem.record_result([5, -5])                     # small results
-    mem.record_result([5, -5])
-    assert mem.on_tilt(0)                          # still within the tilt window
-    mem.record_result([5, -5])
-    assert not mem.on_tilt(0)                      # cooled off after 3 calm hands
+    mem = TableMemory(names=["a", "b"], tilt_hands=3)
+    assert not mem.on_tilt("a")                            # calm to start
+    mem.record_result({"a": -100, "b": 100}, bb=2, big_loss_bb=25)
+    assert mem.on_tilt("a")                                # a got stacked -> tilt
+    assert not mem.on_tilt("b")                            # b won, stays calm
+    mem.record_result({"a": 5, "b": -5})                   # small results
+    mem.record_result({"a": 5, "b": -5})
+    assert mem.on_tilt("a")                                # still within tilt window
+    mem.record_result({"a": 5, "b": -5})
+    assert not mem.on_tilt("a")                            # cooled off after 3 calm hands
 
 
 # --- memory ------------------------------------------------------------------
@@ -70,10 +70,10 @@ def _preflop_raise_view():
 def test_memory_counts_vpip_and_pfr():
     mem = TableMemory(names=["a", "b", "c"])
     view = _preflop_raise_view()
-    # Seat 0 raises preflop five times: fully loose-aggressive preflop.
+    # Player "a" raises preflop five times: fully loose-aggressive preflop.
     for _ in range(5):
-        mem.observe(0, Action(ActionType.RAISE, view.legal.min_raise_to), view)
-    s = mem.stats[0]
+        mem.observe("a", Action(ActionType.RAISE, view.legal.min_raise_to), view)
+    s = mem.stats["a"]
     assert s.vpip == 5 and s.pfr == 5
     assert s.vpip_pct() == 1.0 and s.pfr_pct() == 1.0
 
@@ -82,8 +82,8 @@ def test_memory_read_reports_style_and_leaks_no_cards():
     mem = TableMemory(names=["hero", "villain", "c"])
     view = _preflop_raise_view()
     for _ in range(6):
-        mem.observe(1, Action(ActionType.RAISE, view.legal.min_raise_to), view)
-    read = mem.read(1)
+        mem.observe("villain", Action(ActionType.RAISE, view.legal.min_raise_to), view)
+    read = mem.read("villain")
     assert "villain" in read and "aggressive" in read.lower()
     # No card codes should ever appear in a read (memory only stores actions).
     assert not any(ch.isupper() and after in "shdc"
@@ -91,11 +91,12 @@ def test_memory_read_reports_style_and_leaks_no_cards():
 
 
 def test_memory_fills_in_over_a_match_via_graph():
-    mem = TableMemory(names=["eq0", "eq1", "eq2"])
-    seats = [EquitySeat(f"eq{i}", aggression=0.5, iters=150,
+    names = ["eq0", "eq1", "eq2"]
+    mem = TableMemory(names=names)
+    seats = [EquitySeat(names[i], aggression=0.5, iters=150,
                         rng=random.Random(i)) for i in range(3)]
     for h in range(12):
         run_hand_graph(seats, [200, 200, 200], seed=h, memory=mem)
     # After a dozen hands everyone has acted enough to produce a real read.
-    assert all(mem.stats[i].decisions > 0 for i in range(3))
-    assert "not enough data" not in mem.read_opponents(0, (True, True, True))
+    assert all(mem.stats[n].decisions > 0 for n in names)
+    assert "not enough data" not in mem.read_opponents("eq0", ["eq1", "eq2"])

@@ -60,10 +60,25 @@ class SeatView:
     button: int                       # dealer button seat index
     blinds: tuple[int, ...]           # (small blind, big blind)
     legal: LegalActions
+    names: tuple[str, ...] = ()        # player identity per seat, for memory/reads
 
     @property
     def num_seats(self) -> int:
         return len(self.stacks)
+
+    @property
+    def seat_name(self) -> str:
+        return self.names[self.seat_index] if self.names else f"seat{self.seat_index}"
+
+    def opponent_names(self) -> list[str]:
+        """Identities of the live opponents (never includes this seat)."""
+        if not self.names:
+            return [f"seat{i}" for i in range(self.num_seats) if i != self.seat_index]
+        return [
+            self.names[i]
+            for i in range(self.num_seats)
+            if i != self.seat_index and self.active[i]
+        ]
 
 
 @dataclass

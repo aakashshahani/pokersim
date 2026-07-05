@@ -98,10 +98,12 @@ pokersim/
   memory.py         TableMemory, structured opponent stats and reads, tilt tracking
   chat.py           TableChat, the table-talk channel agents banter through
   personas.py       named personalities (11 archetypes, from the Nit to the Maniac)
-tests/              engine, side pots, no-leak, tools, agents, graph, memory, chat (34 tests)
+  session.py        Session, persistent stacks across hands with players busting out
+tests/              engine, side pots, no-leak, tools, agents, graph, memory, chat, session (38 tests)
 scripts/play_hand.py       headless demo
-scripts/tournament.py      run a match and print a bb/100 leaderboard
+scripts/tournament.py      run a fixed-stack match and print a bb/100 leaderboard
 scripts/persona_table.py   a persona table that builds reads as it plays
+scripts/sitngo.py          a single-table sit-and-go played until one winner remains
 ```
 
 ## Roadmap

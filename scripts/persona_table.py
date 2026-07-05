@@ -53,7 +53,7 @@ def build_seats(persona_keys, engine, memory, chat):
 
 def _tilt_status(memory):
     def status(view):
-        if memory.on_tilt(view.seat_index):
+        if memory.on_tilt(view.seat_name):
             return ("You just lost a big pot and are ON TILT. Abandon discipline: "
                     "play looser and more aggressively to win it back.")
         return "Calm and disciplined."
@@ -85,7 +85,7 @@ def main():
     for h in range(args.hands):
         said = len(chat)
         result = run_hand_graph(players, [200] * n, (1, 2), seed=args.seed + h, memory=memory)
-        memory.record_result(result.payoffs)  # feeds the tilter's mood
+        memory.record_result({names[i]: result.payoffs[i] for i in range(n)})  # tilter's mood
         for i in range(n):
             profit[i] += result.payoffs[i]
         # Show any banter from this hand as it happens.
@@ -98,8 +98,8 @@ def main():
         print(f"{names[i]:<26}{profit[i]:>8}{profit[i] / 2 / args.hands * 100:>10.1f}")
 
     print("\nFinal reads (what the table learned about each player):")
-    for i in range(n):
-        print("  " + memory.read(i, min_hands=1))
+    for name in names:
+        print("  " + memory.read(name, min_hands=1))
 
 
 if __name__ == "__main__":
