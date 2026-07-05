@@ -1,0 +1,101 @@
+"""A tiny, provider-agnostic LLM client.
+
+It speaks the OpenAI-compatible /chat/completions protocol, which nearly every
+provider now exposes. That means one client covers all of these by changing only
+`base_url` and `model`:
+
+  * Ollama   - free, local, runs many open models (llama, qwen, mistral, gemma, phi...)
+  * Groq     - free tier, very fast hosted open models
+  * OpenRouter - has several ":free" models
+  * Together, Gemini, OpenAI, Anthropic-compatible gateways, etc.
+
+This is what makes the "which model plays best" tournament possible *for free*: point
+different seats at different local Ollama models, or mix in free-tier hosted ones,
+all through the same interface. No paid API is required to run the project.
+
+Uses only the standard library (urllib) so it adds no dependencies.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+# Base URLs for common OpenAI-compatible providers. Ollama is the zero-cost default.
+PROVIDERS: dict[str, str] = {
+    "ollama": "http://localhost:11434/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "together": "https://api.together.xyz/v1",
+    "openai": "https://api.openai.com/v1",
+}
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+@dataclass
+class LLMConfig:
+    model: str
+    base_url: str = PROVIDERS["ollama"]
+    api_key: str | None = None       # not needed for local Ollama
+    temperature: float = 0.7
+    timeout: float = 60.0
+
+    @classmethod
+    def for_provider(cls, provider: str, model: str, *, api_key_env: str | None = None, **kw):
+        """Build a config for a named provider, reading the key from an env var.
+
+        e.g. LLMConfig.for_provider("groq", "llama-3.1-8b-instant",
+                                    api_key_env="GROQ_API_KEY")
+        """
+        if provider not in PROVIDERS:
+            raise ValueError(f"unknown provider {provider!r}; known: {list(PROVIDERS)}")
+        key = os.environ.get(api_key_env) if api_key_env else None
+        return cls(model=model, base_url=PROVIDERS[provider], api_key=key, **kw)
+
+
+class LLMClient:
+    """Minimal chat client. `chat()` returns the assistant's text content."""
+
+    def __init__(self, config: LLMConfig) -> None:
+        self.config = config
+
+    def chat(self, system: str, user: str, *, json_mode: bool = True) -> str:
+        payload: dict = {
+            "model": self.config.model,
+            "temperature": self.config.temperature,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        if json_mode:
+            # Honored by OpenAI/Groq/Ollama; harmlessly ignored elsewhere.
+            payload["response_format"] = {"type": "json_object"}
+
+        req = urllib.request.Request(
+            f"{self.config.base_url.rstrip('/')}/chat/completions",
+            data=json.dumps(payload).encode(),
+            headers={
+                "Content-Type": "application/json",
+                **({"Authorization": f"Bearer {self.config.api_key}"} if self.config.api_key else {}),
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.config.timeout) as resp:
+                data = json.loads(resp.read().decode())
+        except urllib.error.URLError as e:
+            raise LLMError(
+                f"could not reach {self.config.base_url} "
+                f"(is Ollama running / is the API key set?): {e}"
+            ) from e
+        try:
+            return data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError) as e:
+            raise LLMError(f"unexpected response shape: {data}") from e

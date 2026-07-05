@@ -9,12 +9,30 @@ actually play well and why.
 Poker is just the first game. The engine is built so the environment can be swapped out
 later for auctions, negotiations, and other multi-agent settings.
 
-## Status: Phase 0 is done
+## Status: Phases 0 and 1 are done
 
-Phase 0 is the foundation everything else sits on. There is no AI in it yet, and that is
-on purpose. The goal was to get the rules, the money, and the information boundaries
-correct before any agent touches them, because if those are wrong then nothing built on
-top of them means anything.
+Phase 1 adds the agents. There is now a free equity baseline bot, the deterministic math
+tools the agents call, and an LLM seat that plays a legal hand. It stays free by design:
+the tools are pure Python, and the LLM client talks to any OpenAI-compatible endpoint, so
+you can run local Ollama models at zero cost. Because the client is provider-agnostic, you
+can seat a different model in each chair and run a model-vs-model match for free.
+
+  - `pokersim/tools/` a Monte Carlo equity calculator and a pot-odds calculator.
+  - `pokersim/agents/EquitySeat` a no-LLM bot that plays off those tools. Free to run and
+    the honest baseline the eval harness will score models against.
+  - `pokersim/agents/LLMSeat` a model behind a seat. It gets the tool numbers in its
+    prompt, returns a JSON decision, and every choice is validated and clamped to a legal
+    action so a model can never make an illegal move. Its reasoning is kept for the live
+    panel later.
+  - `scripts/tournament.py` runs a match between any mix of seats and prints a bb/100
+    leaderboard.
+
+## Phase 0, the deterministic core
+
+Phase 0 is the foundation everything else sits on. There is no AI in it, and that is on
+purpose. The goal was to get the rules, the money, and the information boundaries correct
+before any agent touches them, because if those are wrong then nothing built on top of them
+means anything.
 
 Here is what works today:
 
@@ -55,10 +73,15 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
 
-pytest -q                                  # 12 tests: engine, side pots, no-leak, seats
+pytest -q                                  # 23 tests: engine, tools, agents, no-leak
 python scripts/play_hand.py --seed 123     # watch a hand play out
-python scripts/play_hand.py --hands 5      # five hands
 python scripts/play_hand.py --human        # take seat 0 yourself against two bots
+
+# a free match, equity bots vs a random bot
+python scripts/tournament.py --hands 150 eq:0.3 eq:0.7 random
+
+# model vs model with local Ollama (needs Ollama running, still free)
+python scripts/tournament.py --hands 100 ollama:llama3.1 ollama:qwen2.5 eq
 ```
 
 ## Layout
@@ -69,14 +92,17 @@ pokersim/
   engine.py         PokerHand, the pokerkit wrapper plus the per-seat views
   orchestrator.py   play_hand(), the turn loop
   seats/            Seat base class plus Human, Scripted, and Random seats
-tests/              engine correctness, side pots, the no-leak check, seat behavior
-scripts/play_hand.py   headless demo
+  tools/            Monte Carlo equity and pot-odds calculators
+  agents/           EquitySeat, the LLM client and LLMSeat, prompt serialization
+tests/              engine, side pots, no-leak, tools, agents (23 tests)
+scripts/play_hand.py    headless demo
+scripts/tournament.py   run a match and print a bb/100 leaderboard
 ```
 
 ## Roadmap
 
 - Phase 0, deterministic core. Done.
-- Phase 1, one LLM agent that plays a legal hand by calling equity and pot-odds tools.
+- Phase 1, tools plus an LLM agent that plays a legal hand, and a free baseline bot. Done.
 - Phase 2, a full table of agents with different personalities, run by LangGraph.
 - Phase 3, a commentator agent plus a live coach for the human player.
 - Phase 4, a headless evaluation harness. Win rates in big blinds per 100 hands with

@@ -1,0 +1,112 @@
+"""LLMSeat: a language model playing a legal hand.
+
+The flow per decision:
+
+  1. Compute equity and pot odds with the deterministic tools (the model never does
+     this math itself).
+  2. Serialize the seat's view plus those tool outputs into a prompt.
+  3. Ask the model for a JSON decision, biased toward small open models by keeping the
+     schema dead simple.
+  4. Parse, then *validate and clamp* the result against the engine's legal actions,
+     so the model can never make an illegal move. This is the guardrail.
+
+The model's stated reasoning is kept on `last_reasoning` for the future live panel.
+Different models behind different seats is exactly how the model-vs-model tournament
+works, and with Ollama every seat can be a different free local model.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+
+from ..seats.base import Seat
+from ..tools import monte_carlo_equity
+from ..types import Action, ActionType, SeatView
+from .llm import LLMClient
+from .prompt import render_view
+
+_SYSTEM = (
+    "You are a poker player at a No-Limit Texas Hold'em table. "
+    "You are given the exact game state and the outputs of trusted math tools "
+    "(your equity and the pot odds). Trust those numbers; do not recompute them. "
+    "{persona}\n"
+    "Respond with ONLY a JSON object of the form:\n"
+    '{{"action": "fold" | "check_call" | "raise", "amount": <int, only for raise>, '
+    '"reasoning": "<one short sentence>"}}\n'
+    "Choose only from the legal actions listed. For a raise, amount is the total to "
+    "raise TO and must be within the stated band."
+)
+
+
+class LLMSeat(Seat):
+    def __init__(
+        self,
+        name: str,
+        client: LLMClient,
+        persona: str = "You play solid, balanced poker.",
+        iters: int = 1200,
+        rng: random.Random | None = None,
+    ) -> None:
+        super().__init__(name)
+        self.client = client
+        self.persona = persona
+        self.iters = iters
+        self._rng = rng or random.Random()
+        self.last_reasoning: str = ""
+
+    def decide(self, view: SeatView) -> Action:
+        n_opp = max(1, sum(view.active) - 1)
+        equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
+        prompt = render_view(view, equity)
+        system = _SYSTEM.format(persona=self.persona)
+
+        try:
+            raw = self.client.chat(system, prompt)
+            decision = _extract_json(raw)
+        except Exception as e:  # network error, bad JSON, etc.
+            self.last_reasoning = f"(fell back to a safe action: {e})"
+            return _safe_default(view)
+
+        self.last_reasoning = str(decision.get("reasoning", "")).strip()
+        return self._legalize(decision, view)
+
+    def _legalize(self, decision: dict, view: SeatView) -> Action:
+        """Coerce the model's choice into a guaranteed-legal action."""
+        legal = view.legal
+        kind = str(decision.get("action", "")).lower().strip()
+
+        if kind == "fold" and legal.can_fold:
+            return Action(ActionType.FOLD)
+        if kind == "check_call" and legal.can_check_call:
+            return Action(ActionType.CHECK_CALL)
+        if kind == "raise" and legal.can_raise:
+            try:
+                amount = int(decision.get("amount"))
+            except (TypeError, ValueError):
+                amount = legal.min_raise_to
+            amount = max(legal.min_raise_to, min(legal.max_raise_to, amount))  # clamp
+            return Action(ActionType.RAISE, amount)
+
+        # Illegal or missing choice: never crash the table, take a safe action.
+        self.last_reasoning += "  [illegal/absent choice -> safe default]"
+        return _safe_default(view)
+
+
+def _safe_default(view: SeatView) -> Action:
+    if view.legal.can_check_call and view.legal.to_call == 0:
+        return Action(ActionType.CHECK_CALL)  # free check
+    return Action(ActionType.FOLD) if view.legal.can_fold else Action(ActionType.CHECK_CALL)
+
+
+def _extract_json(text: str) -> dict:
+    """Parse a JSON object, tolerating models that wrap it in prose or code fences."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        raise ValueError(f"no JSON object found in model output: {text!r}")
+    return json.loads(match.group(0))
