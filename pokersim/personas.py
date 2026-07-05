@@ -207,3 +207,17 @@ BLURBS: dict[str, str] = {
 
 def blurb(key: str) -> str:
     return BLURBS.get(key, "")
+
+
+# How wide each persona plays (0 = only premiums, 1 = almost any two cards). This drives
+# preflop hand selection for the free EquitySeat, so tight personas actually fold junk.
+LOOSENESS: dict[str, float] = {
+    "tag": 0.28, "lag": 0.70, "passive": 0.80, "maniac": 0.92, "gto": 0.42,
+    "nit": 0.10, "exploiter": 0.5, "herocaller": 0.62, "trapper": 0.36,
+    "fish": 0.88, "tilter": 0.55, "trickster": 0.70, "chameleon": 0.55,
+    "detective": 0.45, "needler": 0.70,
+}
+
+
+def looseness(key: str) -> float:
+    return LOOSENESS.get(key, 0.5)

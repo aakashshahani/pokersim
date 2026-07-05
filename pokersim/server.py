@@ -29,7 +29,7 @@ from .agents.llm import LLMClient, LLMConfig, PROVIDERS
 from .chat import TableChat
 from .commentary import LLMCommentator, TemplateCommentator
 from .memory import TableMemory
-from .personas import PERSONAS, blurb, get
+from .personas import PERSONAS, blurb, get, looseness
 from .stream import play_hand_streaming
 
 app = FastAPI(title="pokersim")
@@ -66,7 +66,8 @@ def _build_seats(persona_keys, engine, memory, chat):
         name = f"{p.name}"
         rng = random.Random(i + 1)
         if engine == "eq":
-            seats.append(EquitySeat(name, aggression=p.aggression, iters=300, rng=rng))
+            seats.append(EquitySeat(name, aggression=p.aggression,
+                                    looseness=looseness(key), iters=300, rng=rng))
         else:
             provider, _, model = engine.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS.get(provider, ""),
@@ -87,7 +88,7 @@ def _build_commentator(spec: str):
     return LLMCommentator(LLMClient(cfg), persona="You love a big bluff and a cooler.")
 
 
-def _run_session(cfg: dict, emit) -> None:
+def _run_session(cfg: dict, emit, stop) -> None:
     """Play a persistent-stack session, emitting events. Runs in a worker thread."""
     keys = cfg["personas"]
     memory = TableMemory(names=[get(k).name for k in keys])
@@ -98,7 +99,8 @@ def _run_session(cfg: dict, emit) -> None:
     blinds = (1, 2)
 
     hand_no = 0
-    while sum(v > 0 for v in stacks.values()) >= 2 and hand_no < cfg["max_hands"]:
+    while (sum(v > 0 for v in stacks.values()) >= 2 and hand_no < cfg["max_hands"]
+           and not stop.is_set()):
         alive = [s for s in seats if stacks[s.name] > 0]
         k = hand_no % len(alive)
         lineup = alive[k:] + alive[:k]
@@ -140,11 +142,12 @@ async def ws(sock: WebSocket) -> None:
 
     loop = asyncio.get_event_loop()
     queue: asyncio.Queue = asyncio.Queue()
+    stop = threading.Event()  # tells the game thread to quit when the browser leaves
 
     def emit(event: dict) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, event)
 
-    threading.Thread(target=_run_session, args=(cfg, emit), daemon=True).start()
+    threading.Thread(target=_run_session, args=(cfg, emit, stop), daemon=True).start()
 
     try:
         while True:
@@ -154,3 +157,6 @@ async def ws(sock: WebSocket) -> None:
             await sock.send_json(event)
     except WebSocketDisconnect:
         pass
+    finally:
+        # Browser closed or session ended: stop the game so it stops calling the model.
+        stop.set()

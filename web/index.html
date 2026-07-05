@@ -108,6 +108,10 @@ button{font-family:inherit; cursor:pointer}
 
 /* ---- side panel ---- */
 #setup{padding:14px 14px 12px; border-bottom:1px solid var(--line)}
+#side.playing #setup{display:none}
+#reopen{display:none; padding:10px 14px; border-bottom:1px solid var(--line); cursor:pointer; font-size:12px; color:var(--dim); font-weight:600; letter-spacing:.3px}
+#reopen:hover{color:var(--fg)}
+#side.playing #reopen{display:block}
 #setup h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);margin:2px 0 8px}
 #setup h2:not(:first-child){margin-top:14px}
 .fld{margin-bottom:9px}
@@ -196,6 +200,7 @@ button{font-family:inherit; cursor:pointer}
         <label class="chk"><input type="checkbox" id="audio"/> Speak commentary aloud</label>
         <button id="go">Start table</button>
       </div>
+      <div id="reopen">⚙ Change table setup</div>
       <div id="feedwrap">
         <div id="feedtabs"><div class="tab on" data-f="all">All</div><div class="tab" data-f="com">Commentary</div><div class="tab" data-f="act">Action</div></div>
         <div id="feed"></div>
@@ -464,9 +469,11 @@ async function init(){
 }
 init();
 
+$("#reopen").onclick=()=>$("#side").classList.remove("playing");
 $("#go").onclick=()=>{
   const personas=selectedPersonas(); if(personas.length<2){return;}
   if(ws)ws.close(); feed.innerHTML=""; $("#overlay").classList.remove("show"); SFX.resume();
+  $("#side").classList.add("playing");   // collapse setup so the live feed is fully visible
   const q=new URLSearchParams({personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value});
   ws=new WebSocket(`ws://${location.host}/ws?`+q.toString());
   ws.onmessage=e=>handle(JSON.parse(e.data));

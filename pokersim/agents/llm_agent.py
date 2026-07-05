@@ -29,10 +29,13 @@ from .llm import LLMClient
 from .prompt import render_view
 
 _SYSTEM = (
-    "You are a poker player at a No-Limit Texas Hold'em table. "
+    "You are a disciplined poker player at a No-Limit Texas Hold'em table. "
     "You are given the exact game state and the outputs of trusted math tools "
     "(your equity and the pot odds). Trust those numbers; do not recompute them. "
-    "{persona}\n"
+    "Play sound poker FIRST, then color it with your style: fold weak hands, especially "
+    "before the flop and out of position; only continue when your equity beats the pot "
+    "odds; do not raise or re-raise without a real hand or a clear reason. Most hands "
+    "should be a fold or a call, not a raise. {persona}\n"
     "Respond with ONLY a JSON object of the form:\n"
     '{{"action": "fold" | "check_call" | "raise", "amount": <int, only for raise>, '
     '"reasoning": "<one short sentence>", "table_talk": "<optional short line said '

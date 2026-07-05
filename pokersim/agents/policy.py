@@ -24,16 +24,48 @@ class EquitySeat(Seat):
         self,
         name: str,
         aggression: float = 0.5,
+        looseness: float = 0.5,
         iters: int = 1500,
         rng: random.Random | None = None,
     ) -> None:
         super().__init__(name)
-        self.aggression = aggression  # 0 = timid, 1 = pushy; shifts thresholds
+        self.aggression = aggression  # 0 = timid, 1 = pushy; shifts sizing/continue bars
+        self.looseness = looseness    # 0 = only premiums preflop, 1 = almost any two
         self.iters = iters
         self._rng = rng or random.Random()
         self.last_reasoning: str = ""  # a short rationale, so the UI panel has content
 
     def decide(self, view: SeatView) -> Action:
+        if view.street == "preflop":
+            return self._preflop(view)
+        return self._postflop(view)
+
+    def _preflop(self, view: SeatView) -> Action:
+        """Select a starting hand by its heads-up strength, gated by looseness.
+
+        This is what a real player does first: fold junk before the flop. Tight personas
+        need a strong hand to enter; loose ones play wide. Without this, the bot just
+        called on pot odds and every persona looked identical.
+        """
+        legal = view.legal
+        # Heads-up equity is a good proxy for raw preflop hand strength (AA ~0.85,
+        # AKs ~0.67, K2o ~0.35, 72o ~0.30).
+        strength = monte_carlo_equity(view.hole_cards, (), 1, max(200, self.iters // 3), self._rng)
+        enter = 0.60 - 0.24 * self.looseness   # ~0.60 (nit) down to ~0.38 (maniac)
+        self.last_reasoning = f"preflop strength ~{strength:.0%} (enter >= {enter:.0%})"
+
+        if legal.to_call == 0:
+            # Free to see a flop (big blind option): raise only genuine value.
+            if strength >= enter + 0.12 and legal.can_raise:
+                return self._sized_raise(view)
+            return Action(ActionType.CHECK_CALL)
+        if strength >= enter:
+            if strength >= enter + 0.15 and legal.can_raise:
+                return self._sized_raise(view)
+            return Action(ActionType.CHECK_CALL)
+        return Action(ActionType.FOLD) if legal.can_fold else Action(ActionType.CHECK_CALL)
+
+    def _postflop(self, view: SeatView) -> Action:
         legal = view.legal
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)

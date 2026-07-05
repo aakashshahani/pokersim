@@ -25,7 +25,7 @@ import random  # noqa: E402
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
 from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
 from pokersim.evaluation import format_results, run_match  # noqa: E402
-from pokersim.personas import get  # noqa: E402
+from pokersim.personas import get, looseness  # noqa: E402
 
 
 def build(persona_keys, engine, seed):
@@ -36,7 +36,8 @@ def build(persona_keys, engine, seed):
         # Seed each agent so the whole evaluation is reproducible, not just the deck.
         rng = random.Random(seed * 1000 + i)
         if engine == "eq":
-            seats.append(EquitySeat(name, aggression=p.aggression, iters=500, rng=rng))
+            seats.append(EquitySeat(name, aggression=p.aggression,
+                                    looseness=looseness(key), iters=500, rng=rng))
         else:
             provider, _, model = engine.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS[provider],

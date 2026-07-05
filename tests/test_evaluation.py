@@ -27,13 +27,16 @@ def test_results_are_zero_sum_and_counted():
 
 
 def test_confidence_interval_is_reported_and_positive():
-    results = run_match(_players(), base_hands=30, seed=1)
+    # Enough hands that the random bot's large, reliable edge is detectable.
+    results = run_match(_players(), base_hands=120, seed=1)
     for r in results:
         assert isinstance(r, PlayerResult)
         assert r.ci95 >= 0
-    # The random bot should be clearly losing and the CI machinery should mark
-    # at least one player's edge as significant over a reasonable sample.
-    assert any(r.significant() for r in results)
+    # The random bot plays badly, so it should be a clear loser and, over this many
+    # hands, its deficit should be statistically significant.
+    rand = next(r for r in results if r.name == "random")
+    assert rand.bb_per_100 < 0
+    assert rand.significant()
 
 
 def test_duplicate_reduces_variance_vs_plain():
