@@ -60,6 +60,25 @@ def test_history_never_records_folded_cards(tmp_path):
         assert len(r["showdown"]) <= sum(1 for s in r["final_stacks"] if True)
 
 
+# --- betting-action history in the view --------------------------------------
+
+def test_view_carries_betting_history():
+    from pokersim.agents.prompt import render_view
+    from pokersim.types import Action, ActionType
+
+    hand = PokerHand([200, 200, 200], blinds=(1, 2))
+    # First actor raises; the next actor's view should show that raise.
+    first = hand.actor
+    hand.apply(Action(ActionType.RAISE, hand.legal_actions().min_raise_to))
+    view = hand.build_view(hand.actor)
+    assert len(view.history) == 1
+    assert view.history[0]["action"]["type"] == "raise"
+    # And it renders into the prompt so an agent can reason about the line.
+    text = render_view(view)
+    assert "Action so far this hand" in text
+    assert "raises to" in text
+
+
 # --- decision metrics --------------------------------------------------------
 
 class _FakeClient(LLMClient):

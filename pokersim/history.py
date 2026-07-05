@@ -23,7 +23,6 @@ from .engine import PokerHand, _card
 
 def build_record(
     hand: PokerHand,
-    log: list[dict],
     *,
     seed: int | None,
     hand_number: int | None = None,
@@ -42,7 +41,7 @@ def build_record(
         "blinds": list(hand.blinds),
         "players": list(hand.names),
         "starting_stacks": list(hand.starting_stacks),
-        "actions": log,
+        "actions": list(hand.action_log),
         "board": hand.board(),
         "showdown": showdown,
         "payoffs": hand.payoffs(),

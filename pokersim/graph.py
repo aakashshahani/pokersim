@@ -16,38 +16,30 @@ updated as the hand plays and are available to seats on their next decision.
 
 from __future__ import annotations
 
-import operator
 import random
-from typing import Annotated, Any, TypedDict
+from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from .engine import PokerHand
 from .memory import TableMemory
 from .seats.base import Seat
-from .types import Action, HandResult
+from .types import HandResult
 
 
 class HandState(TypedDict, total=False):
     hand: PokerHand
     seats: list[Seat]
     memory: TableMemory | None
-    log: Annotated[list[dict], operator.add]  # serializable action entries, accumulated
     running: bool
 
 
-def _entry(seat: int, view, action: Action) -> dict:
-    """A serializable record of one action, for history and eval."""
-    return {
-        "seat": seat,
-        "name": view.seat_name,
-        "street": view.street,
-        "action": {"type": action.type.value, "amount": action.amount},
-    }
-
-
 def _act(state: HandState) -> dict[str, Any]:
-    """One turn: ask the current seat, apply its action, update memory."""
+    """One turn: ask the current seat, apply its action, update memory.
+
+    The betting log lives on the PokerHand itself (hand.action_log), so nothing needs
+    to be threaded through the graph state here.
+    """
     hand = state["hand"]
     seats = state["seats"]
     memory = state["memory"]
@@ -60,7 +52,7 @@ def _act(state: HandState) -> dict[str, Any]:
     if memory is not None:
         memory.observe(view.seat_name, action, view)  # keyed by identity, not position
 
-    return {"log": [_entry(seat, view, action)], "running": hand.running}
+    return {"running": hand.running}
 
 
 def _still_running(state: HandState) -> str:
@@ -105,14 +97,13 @@ def run_hand_graph(
         "hand": hand,
         "seats": seats,
         "memory": memory,
-        "log": [],
         "running": hand.running,
     }
     # A hand can have many betting decisions, so lift the default recursion cap.
-    final = _compiled().invoke(init, config={"recursion_limit": 10_000})
+    _compiled().invoke(init, config={"recursion_limit": 10_000})
 
     from .history import build_record
-    record = build_record(hand, final["log"], seed=seed, hand_number=hand_number)
+    record = build_record(hand, seed=seed, hand_number=hand_number)
     if history is not None:
         history.write(record)
 
@@ -120,6 +111,6 @@ def run_hand_graph(
         payoffs=hand.payoffs(),
         final_stacks=hand.final_stacks(),
         board=hand.board(),
-        actions=final["log"],
+        actions=hand.action_log,
         record=record,
     )

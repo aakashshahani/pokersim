@@ -62,6 +62,8 @@ class PokerHand:
         self._total_chips = sum(starting_stacks)
         # Player identities per table position; default to generic seat labels.
         self.names = list(names) if names else [f"seat{i}" for i in range(len(starting_stacks))]
+        # Public betting history for this hand, appended as each action is applied.
+        self.action_log: list[dict] = []
 
         # pokerkit's Deck shuffles via the `random` module; seeding is handled by
         # the caller (see orchestrator) so whole tournaments are reproducible.
@@ -134,6 +136,7 @@ class PokerHand:
             blinds=self.blinds,
             legal=self.legal_actions(),
             names=tuple(self.names),
+            history=tuple(self.action_log),
         )
 
     def _button_index(self) -> int:
@@ -149,6 +152,9 @@ class PokerHand:
         st = self.state
         if st.actor_index is None:
             raise IllegalActionError("no actor is to move")
+
+        # Capture who is acting and on which street before the state advances.
+        seat, street = st.actor_index, self.street
 
         if action.type is ActionType.FOLD:
             if not st.can_fold():
@@ -172,6 +178,14 @@ class PokerHand:
             st.complete_bet_or_raise_to(action.amount)
         else:  # pragma: no cover - exhaustive
             raise IllegalActionError(f"unknown action type {action.type!r}")
+
+        # Only reached on a successful (legal) action.
+        self.action_log.append({
+            "seat": seat,
+            "name": self.names[seat],
+            "street": street,
+            "action": {"type": action.type.value, "amount": action.amount},
+        })
 
     # --- results -----------------------------------------------------------
 

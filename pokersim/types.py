@@ -61,6 +61,7 @@ class SeatView:
     blinds: tuple[int, ...]           # (small blind, big blind)
     legal: LegalActions
     names: tuple[str, ...] = ()        # player identity per seat, for memory/reads
+    history: tuple[dict, ...] = ()     # public betting actions so far this hand
 
     @property
     def num_seats(self) -> int:

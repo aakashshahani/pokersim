@@ -38,6 +38,9 @@ def render_view(
         f"To call: {legal.to_call}",
     ]
 
+    if view.history:
+        lines.append("Action so far this hand: " + _format_history(view.history))
+
     if equity is not None:
         lines.append(f"Tool: estimated equity vs {len(opponents)} opponent(s) = {equity:.1%}")
         if legal.to_call > 0:
@@ -67,3 +70,25 @@ def render_view(
     lines.append(f"Legal actions: {', '.join(options)}")
 
     return "\n".join(lines)
+
+
+def _format_history(history: tuple[dict, ...]) -> str:
+    """Compact betting line grouped by street, e.g.
+    'preflop: Shark raises to 6, Rock calls; flop: Shark bets 10'."""
+    by_street: dict[str, list[str]] = {}
+    order: list[str] = []
+    for e in history:
+        st = e["street"]
+        if st not in by_street:
+            by_street[st] = []
+            order.append(st)
+        a = e["action"]
+        if a["type"] == "raise":
+            move = f"raises to {a['amount']}"
+        elif a["type"] == "check_call":
+            move = "checks/calls"
+        else:
+            move = "folds"
+        by_street[st].append(f"{e['name']} {move}")
+    return "; ".join(f"{st}: {', '.join(moves)}" for st, moves in
+                     ((s, by_street[s]) for s in order))
