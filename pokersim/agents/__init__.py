@@ -9,5 +9,7 @@ from .llm import LLMClient, LLMConfig, PROVIDERS
 from .llm_agent import LLMSeat
 from .policy import EquitySeat
 from .prompt import render_view
+from .react import ToolCallingSeat
 
-__all__ = ["EquitySeat", "LLMSeat", "LLMClient", "LLMConfig", "PROVIDERS", "render_view"]
+__all__ = ["EquitySeat", "LLMSeat", "ToolCallingSeat", "LLMClient", "LLMConfig",
+           "PROVIDERS", "render_view"]

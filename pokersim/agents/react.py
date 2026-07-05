@@ -1,0 +1,151 @@
+"""A genuine tool-calling (ReAct) poker agent.
+
+The plain LLMSeat is handed the equity and pot odds in its prompt. This agent is *not*:
+it is given the state and a set of TOOLS, and it must decide for itself which to call and
+in what order before committing to an action, an observe -> think -> call a tool -> observe
+-> ... -> act loop. That is the difference between "a prompt with numbers filled in" and an
+actual agent.
+
+Tools it can call:
+  * equity     - its win probability (range-aware once there is a board),
+  * pot_odds   - the equity it needs to call profitably,
+  * reads      - what its opponents have been doing.
+
+Every proposed action is still validated and clamped to a legal move, and the number of
+tool calls per decision is tracked (a nice observability signal).
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+
+from ..seats.base import Seat
+from ..tools import monte_carlo_equity, range_equity, required_equity
+from ..types import Action, ActionType, SeatView
+from .llm import LLMClient
+from .prompt import render_view
+from .ranges import estimate_opponent_ranges
+
+_SYSTEM = (
+    "You are a disciplined No-Limit Texas Hold'em agent that thinks step by step using "
+    "tools. {persona}\n"
+    "You do NOT know your equity or the pot odds until you ask for them. Work it out by "
+    "calling tools, then act. Respond with ONLY one JSON object per turn:\n"
+    '  to use a tool:  {{"tool": "equity" | "pot_odds" | "reads"}}\n'
+    '  to act:         {{"action": "fold" | "check_call" | "raise", "amount": <int for raise>, '
+    '"reasoning": "<one sentence>"}}\n'
+    "Typically: check your equity, compare it to the pot odds, glance at the reads, then "
+    "act. Only continue when the math supports it. Choose only from the legal actions."
+)
+
+_TOOLS_HELP = ("\nTools available: equity (your win probability), pot_odds (equity needed to "
+               "call), reads (opponent tendencies). Ask for what you need, then act.")
+
+
+class ToolCallingSeat(Seat):
+    def __init__(self, name, client: LLMClient, persona: str = "", iters: int = 800,
+                 rng: random.Random | None = None, memory=None, max_steps: int = 4) -> None:
+        super().__init__(name)
+        self.client = client
+        self.persona = persona
+        self.iters = iters
+        self._rng = rng or random.Random()
+        self.memory = memory
+        self.max_steps = max_steps
+        self.last_reasoning = ""
+        self.last_table_talk = ""
+        self.n_decisions = self.n_fallbacks = self.n_illegal = self.n_tool_calls = 0
+        self.decision_log: list[dict] = []
+
+    def legality_rate(self) -> float:
+        if not self.n_decisions:
+            return 1.0
+        return 1.0 - (self.n_fallbacks + self.n_illegal) / self.n_decisions
+
+    def decide(self, view: SeatView) -> Action:
+        self.n_decisions += 1
+        system = _SYSTEM.format(persona=self.persona)
+        transcript = render_view(view) + _TOOLS_HELP + "\nWhat is your next step?"
+        used: list[str] = []
+
+        for _ in range(self.max_steps):
+            try:
+                msg = _extract_json(self.client.chat(system, transcript))
+            except Exception as e:
+                self.n_fallbacks += 1
+                self.last_reasoning = f"(fell back: {e})"
+                return _safe_default(view)
+
+            if "tool" in msg and "action" not in msg:
+                tool = str(msg["tool"]).lower().strip()
+                result = self._run_tool(tool, view)
+                self.n_tool_calls += 1
+                used.append(tool)
+                transcript += f'\n[you called "{tool}"] result: {result}\nNext step?'
+                continue
+
+            if "action" in msg:
+                self.last_reasoning = f"{str(msg.get('reasoning', '')).strip()} [tools: {', '.join(used) or 'none'}]"
+                self.last_table_talk = str(msg.get("table_talk", "")).strip()
+                self.decision_log.append({"tools": list(used), "reasoning": self.last_reasoning})
+                return self._legalize(msg, view)
+            break  # neither a tool nor an action
+
+        # Ran out of steps without committing.
+        self.n_illegal += 1
+        self.last_reasoning = f"(no action within tool budget; tools tried: {', '.join(used)})"
+        return _safe_default(view)
+
+    def _run_tool(self, tool: str, view: SeatView) -> str:
+        if tool == "equity":
+            if view.board:
+                ranges = estimate_opponent_ranges(view, self.memory)
+                eq = range_equity(view.hole_cards, view.board, ranges, 500, self._rng)
+            else:
+                n_opp = max(1, sum(view.active) - 1)
+                eq = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
+            return f"your win probability is about {eq:.0%}"
+        if tool == "pot_odds":
+            if view.legal.to_call <= 0:
+                return "there is nothing to call; checking is free"
+            return f"you need at least {required_equity(view.legal.to_call, view.pot):.0%} equity to call profitably"
+        if tool == "reads":
+            if self.memory is not None:
+                return self.memory.read_opponents(view.seat_name, view.opponent_names()) or "no reads yet"
+            return "no opponent data available"
+        return f"unknown tool '{tool}' (valid: equity, pot_odds, reads)"
+
+    def _legalize(self, decision: dict, view: SeatView) -> Action:
+        legal = view.legal
+        kind = str(decision.get("action", "")).lower().strip()
+        if kind == "fold" and legal.can_fold:
+            return Action(ActionType.FOLD)
+        if kind == "check_call" and legal.can_check_call:
+            return Action(ActionType.CHECK_CALL)
+        if kind == "raise" and legal.can_raise:
+            try:
+                amount = int(decision.get("amount"))
+            except (TypeError, ValueError):
+                amount = legal.min_raise_to
+            return Action(ActionType.RAISE, max(legal.min_raise_to, min(legal.max_raise_to, amount)))
+        self.n_illegal += 1
+        return _safe_default(view)
+
+
+def _safe_default(view: SeatView) -> Action:
+    if view.legal.can_check_call and view.legal.to_call == 0:
+        return Action(ActionType.CHECK_CALL)
+    return Action(ActionType.FOLD) if view.legal.can_fold else Action(ActionType.CHECK_CALL)
+
+
+def _extract_json(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        raise ValueError(f"no JSON in model output: {text!r}")
+    return json.loads(match.group(0))

@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse
 
 import time
 
-from .agents import EquitySeat, LLMSeat
+from .agents import EquitySeat, LLMSeat, ToolCallingSeat
 from .agents.llm import LLMClient, LLMConfig, PROVIDERS
 from .chat import TableChat
 from .commentary import LLMCommentator, TemplateCommentator
@@ -88,13 +88,22 @@ def _build_seats(persona_keys, engine, memory, chat):
             seats.append(EquitySeat(name, aggression=p.aggression, looseness=looseness(key),
                                     iters=300, rng=rng, memory=memory))
         else:
-            provider, _, model = engine.partition(":")
+            # "react:PROVIDER:MODEL" runs the tool-calling agent; "PROVIDER:MODEL" the plain one.
+            spec = engine
+            react = spec.startswith("react:")
+            if react:
+                spec = spec[len("react:"):]
+            provider, _, model = spec.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS.get(provider, ""),
                             api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
-            # Sharing `memory` and `chat` is what lets agents read opponents and both
-            # hear and speak table talk, so the persuasive personas actually interact.
-            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=250,
-                                 memory=memory, chat=chat, rng=rng))
+            if react:
+                seats.append(ToolCallingSeat(name, LLMClient(cfg), persona=p.prompt,
+                                             iters=250, memory=memory, rng=rng))
+            else:
+                # Sharing `memory` and `chat` lets agents read opponents and both hear and
+                # speak table talk, so the persuasive personas actually interact.
+                seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=250,
+                                     memory=memory, chat=chat, rng=rng))
     return seats
 
 
