@@ -137,9 +137,10 @@ class PokerHand:
         )
 
     def _button_index(self) -> int:
-        # Heads-up and multiway, pokerkit seats the button at index 0 by default
-        # for create_state; expose it so seats can reason about position.
-        return 0
+        # pokerkit always posts the small blind at seat 0 and the big blind at seat 1,
+        # so the button (dealer) is the last seat. In heads-up the button is the SB.
+        n = len(self.state.stacks)
+        return n - 1
 
     # --- mutation ----------------------------------------------------------
 
