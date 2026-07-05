@@ -23,6 +23,22 @@ def test_equal_results_leave_ratings_flat():
     assert abs(e.rating["b"] - 1500) < 1e-6
 
 
+def test_ladder_persists_and_accumulates_across_runs(tmp_path):
+    path = tmp_path / "ladder.json"
+    e1 = Elo.load(path, ["a", "b"])          # fresh
+    for _ in range(20):
+        e1.update_hand({"a": 100, "b": -100})
+    e1.save(path)
+
+    # A second run loads the saved ratings and keeps building on them.
+    e2 = Elo.load(path, ["a", "b", "c"])      # "c" is new, starts at 1500
+    assert e2.rating["a"] > 1500 and e2.rating["c"] == 1500
+    assert e2.hands == 20
+    for _ in range(20):
+        e2.update_hand({"a": 100, "b": -100})
+    assert e2.rating["a"] > e1.rating["a"]   # "a" keeps climbing across runs
+
+
 def test_ratings_are_roughly_zero_sum_around_the_start():
     e = Elo(["a", "b", "c"])
     for i in range(30):

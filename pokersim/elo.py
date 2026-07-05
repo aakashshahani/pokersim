@@ -14,7 +14,9 @@ produces.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 @dataclass
@@ -48,3 +50,23 @@ class Elo:
 
     def standings(self) -> list[tuple[str, float]]:
         return sorted(self.rating.items(), key=lambda kv: kv[1], reverse=True)
+
+    # --- persistence: keep a ladder across runs instead of resetting to 1500 -------
+
+    def save(self, path: str | Path) -> None:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"rating": self.rating, "hands": self.hands}, indent=2))
+
+    @classmethod
+    def load(cls, path: str | Path, names: list[str], **kw) -> "Elo":
+        """Load an existing ladder and add any new names at the starting rating."""
+        e = cls(names, **kw)
+        p = Path(path)
+        if p.exists():
+            data = json.loads(p.read_text())
+            e.rating.update(data.get("rating", {}))
+            for nm in names:                       # new players start fresh
+                e.rating.setdefault(nm, e.start)
+            e.hands = data.get("hands", 0)
+        return e

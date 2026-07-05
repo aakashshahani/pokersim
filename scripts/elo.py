@@ -53,13 +53,14 @@ def main():
     ap.add_argument("--stack", type=int, default=400)
     ap.add_argument("--bb", type=int, default=2)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--ladder", help="JSON file to persist Elo across runs (accumulates)")
     args = ap.parse_args()
 
     names = [get(k).name for k in args.personas]
     memory = TableMemory(names=names)
     seats = build(args.personas, args.engine, memory)
     n = len(seats)
-    elo = Elo(names)
+    elo = Elo.load(args.ladder, names) if args.ladder else Elo(names)
     net = {nm: 0 for nm in names}
 
     print(f"Rating {n} agents over {args.hands} hands ({args.engine})...\n")
@@ -78,6 +79,10 @@ def main():
     for nm, r in elo.standings():
         bb100 = net[nm] / args.bb / total_hands * 100
         print(f"{nm:<22}{r:>7.0f}{net[nm]:>9}{bb100:>10.1f}")
+
+    if args.ladder:
+        elo.save(args.ladder)
+        print(f"\nLadder saved to {args.ladder} (now {elo.hands} rated hands total).")
 
 
 if __name__ == "__main__":
