@@ -26,9 +26,12 @@ import urllib.request
 from dataclasses import dataclass
 
 # Base URLs for common OpenAI-compatible providers. Ollama is the zero-cost default.
+# gemini and cerebras have far more generous free daily limits than groq for bulk eval.
 PROVIDERS: dict[str, str] = {
     "ollama": "http://localhost:11434/v1",
     "groq": "https://api.groq.com/openai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "cerebras": "https://api.cerebras.ai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "together": "https://api.together.xyz/v1",
     "openai": "https://api.openai.com/v1",

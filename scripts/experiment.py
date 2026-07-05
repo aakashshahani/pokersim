@@ -40,7 +40,8 @@ def _pace(provider):
     # instead of getting 429'd into fallback actions. ~5s keeps ~500-token prompts under
     # Groq's ~12k TPM. Slower, but the data is clean (watch the legal% column: it must be
     # ~100%, an 8% there means rate limits corrupted the run).
-    return {"groq": 5.0, "openrouter": 3.0, "together": 3.0}.get(provider, 0.0)
+    return {"groq": 5.0, "gemini": 4.2, "cerebras": 2.1,
+            "openrouter": 3.0, "together": 3.0}.get(provider, 0.0)
 
 
 def run_config(model_spec, persona_key, hands, seed):
@@ -59,6 +60,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hands", type=int, default=30)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--model", default=BASE_MODEL,
+                    help="primary model, e.g. gemini:gemini-2.0-flash or cerebras:llama-3.3-70b")
+    ap.add_argument("--model2", default="groq:llama-3.1-8b-instant",
+                    help="second model for the model-comparison experiment")
     ap.add_argument("--out", default="docs/experiment_results.txt",
                     help="results are appended here as each config finishes")
     args = ap.parse_args()
@@ -77,15 +82,15 @@ def main():
 
     pr("## Experiment 1 - which MODEL is best (neutral gto strategy vs the eq field)")
     pr(f"{'model':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
-    for spec in [BASE_MODEL, "groq:llama-3.1-8b-instant"]:
+    for spec in [args.model, args.model2]:
         bb, ci, legal, n = run_config(spec, "gto", args.hands, args.seed)
         pr(f"{spec:<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}   ({n} hands)")
 
-    pr("\n## Experiment 2 - which PERSONA wins most (fixed model = 70b, vs the eq field)")
+    pr(f"\n## Experiment 2 - which PERSONA wins most (fixed model = {args.model}, vs the eq field)")
     pr(f"{'persona':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
     rows = []
     for key in ["nit", "tag", "gto", "lag", "maniac"]:   # tight -> loose spread
-        bb, ci, legal, n = run_config(BASE_MODEL, key, args.hands, args.seed)
+        bb, ci, legal, n = run_config(args.model, key, args.hands, args.seed)
         rows.append((key, bb, ci, legal))
         pr(f"{get(key).name + ' [' + key + ']':<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}")
     rows.sort(key=lambda r: r[1], reverse=True)
