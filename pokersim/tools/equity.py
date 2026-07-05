@@ -44,17 +44,8 @@ _ALL_COMBOS = [(_FULL_DECK[i], _FULL_DECK[j])
                for i in range(52) for j in range(i + 1, 52)]
 _RANKED = sorted(_ALL_COMBOS, key=lambda ab: -_combo_score(*ab))
 _COMBO_PCT = {frozenset(ab): (idx + 1) / len(_RANKED) for idx, ab in enumerate(_RANKED)}
-
-
-def _sample_in_range(avail: list[str], frac: float, rng: random.Random):
-    """Draw a two-card hand from `avail` that falls in the top-`frac` of all hands."""
-    if len(avail) < 2:
-        return None
-    for _ in range(40):  # rejection sampling; ranges are rarely tighter than a few %
-        a, b = rng.sample(avail, 2)
-        if _COMBO_PCT[frozenset((a, b))] <= frac:
-            return (a, b)
-    return tuple(rng.sample(avail, 2))  # give up and take any legal hand
+# Precompute the treys integer for every card once, so the hot loop never calls Card.new.
+_CARD_INT = {c: Card.new(c) for c in _FULL_DECK}
 
 
 def range_equity(
@@ -68,37 +59,60 @@ def range_equity(
     two cards. `opponent_ranges[i]` is the fraction of hands opponent i would play here
     (0.2 = top 20%). Tighter ranges mean stronger opponents and lower hero equity, which
     is exactly the realism a raise should imply.
+
+    Opponents are sampled independently from their ranges (a small approximation: it
+    ignores card-removal correlation between opponents), which keeps the hot loop fast.
     """
     n = len(opponent_ranges)
     if n == 0:
         return 1.0
     rng = rng or random.Random()
-    hero_t = [Card.new(c) for c in hole]
-    board_t = [Card.new(c) for c in board]
+    hero_t = [_CARD_INT[c] for c in hole]
+    board_t = [_CARD_INT[c] for c in board]
     known = set(hole) | set(board)
     deck = [c for c in _FULL_DECK if c not in known]
     need = 5 - len(board_t)
 
+    # Precompute each opponent's in-range combos ONCE (excluding the fixed known cards),
+    # so the loop just samples from a ready list instead of rebuilding+filtering the deck
+    # every iteration. This is the whole speed-up.
+    range_combos = []
+    for frac in opponent_ranges:
+        combos = [ab for ab in _RANKED
+                  if _COMBO_PCT[frozenset(ab)] <= frac
+                  and ab[0] not in known and ab[1] not in known]
+        range_combos.append(combos or [ab for ab in _ALL_COMBOS
+                                       if ab[0] not in known and ab[1] not in known])
+
     wins = ties = played = 0
+    randrange, sample = rng.randrange, rng.sample
     for _ in range(iters):
-        used = set(known)
-        opp_hands = []
+        used = set()
+        opp_ints = []
         ok = True
-        for frac in opponent_ranges:
-            avail = [c for c in deck if c not in used]
-            hand = _sample_in_range(avail, frac, rng)
+        for combos in range_combos:
+            hand = None
+            for _try in range(20):  # a few tries to avoid colliding with earlier opponents
+                a, b = combos[randrange(len(combos))]
+                if a not in used and b not in used:
+                    hand = (a, b)
+                    break
             if hand is None:
                 ok = False
                 break
-            used.update(hand)
-            opp_hands.append([Card.new(x) for x in hand])
+            used.add(hand[0])
+            used.add(hand[1])
+            opp_ints.append((_CARD_INT[hand[0]], _CARD_INT[hand[1]]))
         if not ok:
             continue
-        remaining = [c for c in deck if c not in used]
-        runout = [Card.new(x) for x in rng.sample(remaining, need)] if need else []
+        if need:
+            remaining = [c for c in deck if c not in used]
+            runout = [_CARD_INT[c] for c in sample(remaining, need)]
+        else:
+            runout = []
         full = board_t + runout
         hero_score = _EVAL.evaluate(full, hero_t)
-        best_opp = min(_EVAL.evaluate(full, oh) for oh in opp_hands)
+        best_opp = min(_EVAL.evaluate(full, list(oi)) for oi in opp_ints)
         played += 1
         if hero_score < best_opp:
             wins += 1

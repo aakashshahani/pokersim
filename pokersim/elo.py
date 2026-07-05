@@ -24,6 +24,7 @@ class Elo:
     names: list[str]
     start: float = 1500.0
     k: float = 6.0
+    margin_scale: float = 0.0   # >0 = margin-aware (bigger chip wins move ratings more)
     rating: dict[str, float] = field(default_factory=dict)
     hands: int = 0
 
@@ -38,7 +39,11 @@ class Elo:
             for j in range(i + 1, len(names)):
                 a, b = names[i], names[j]
                 exp_a = 1.0 / (1.0 + 10 ** ((self.rating[b] - self.rating[a]) / 400.0))
-                if results[a] > results[b]:
+                if self.margin_scale > 0:
+                    # Smoothly reward the size of the win, not just who won.
+                    import math
+                    score_a = 0.5 + 0.5 * math.tanh((results[a] - results[b]) / self.margin_scale)
+                elif results[a] > results[b]:
                     score_a = 1.0
                 elif results[a] < results[b]:
                     score_a = 0.0

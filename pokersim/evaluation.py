@@ -37,6 +37,11 @@ class PlayerResult:
         """Is this win rate distinguishable from break-even at 95%?"""
         return abs(self.bb_per_100) > self.ci95
 
+    def reliable(self) -> bool:
+        """False if too many decisions were fallbacks (e.g. rate-limited), which means
+        the win rate reflects forced folds, not play, and should not be trusted."""
+        return self.legality_rate is None or self.legality_rate >= 0.9
+
 
 def run_match(
     players: list[Seat],
@@ -105,12 +110,17 @@ def format_results(results: list[PlayerResult]) -> str:
     rows = sorted(results, key=lambda r: r.bb_per_100, reverse=True)
     out = [f"{'player':<26}{'hands':>7}{'bb/100':>10}{'  95% CI':>12}{'  legal%':>9}"]
     out.append("-" * 66)
+    corrupted = False
     for r in rows:
         legal = f"{r.legality_rate:.0%}" if r.legality_rate is not None else "-"
         star = " *" if r.significant() else ""
+        flag = "  !! UNRELIABLE" if not r.reliable() else ""
+        corrupted = corrupted or not r.reliable()
         out.append(
             f"{r.name:<26}{r.hands:>7}{r.bb_per_100:>10.1f}"
-            f"{'  +/- ' + format(r.ci95, '.1f'):>12}{legal:>9}{star}"
+            f"{'  +/- ' + format(r.ci95, '.1f'):>12}{legal:>9}{star}{flag}"
         )
     out.append("(* = win rate is statistically distinguishable from break-even)")
+    if corrupted:
+        out.append("(!! = under 90% legal actions: rate-limited into fallbacks, DATA NOT TRUSTWORTHY)")
     return "\n".join(out)

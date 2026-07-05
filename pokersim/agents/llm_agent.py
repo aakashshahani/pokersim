@@ -18,9 +18,12 @@ works, and with Ollama every seat can be a different free local model.
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
 import time
+
+_log = logging.getLogger("pokersim.agents")
 
 from ..seats.base import Seat
 from ..tools import monte_carlo_equity, range_equity
@@ -125,6 +128,7 @@ class LLMSeat(Seat):
         except Exception as e:  # network error, bad JSON, etc.
             self.last_latency = time.perf_counter() - t0
             self.n_fallbacks += 1
+            _log.warning("%s fell back to a safe action: %s", self.name, e)
             self.last_reasoning = f"(fell back to a safe action: {e})"
             self.last_table_talk = ""
             action = _safe_default(view)

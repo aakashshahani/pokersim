@@ -54,7 +54,10 @@ class EquitySeat(Seat):
         # Heads-up equity is a good proxy for raw preflop hand strength (AA ~0.85,
         # AKs ~0.67, K2o ~0.35, 72o ~0.30).
         strength = monte_carlo_equity(view.hole_cards, (), 1, max(200, self.iters // 3), self._rng)
-        enter = 0.60 - 0.24 * self.looseness   # ~0.60 (nit) down to ~0.38 (maniac)
+        # Position: the button (last seat) acts last after the flop and can play wider;
+        # early seats out of position should tighten up. seat/(n-1): 0=SB .. 1=button.
+        pos = view.seat_index / max(1, view.num_seats - 1)
+        enter = 0.60 - 0.24 * self.looseness - 0.06 * pos   # ~6% looser on the button
         self.last_reasoning = f"preflop strength ~{strength:.0%} (enter >= {enter:.0%})"
 
         if legal.to_call == 0:
