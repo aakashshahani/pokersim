@@ -22,9 +22,11 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
+import time
+
 from .agents import EquitySeat, LLMSeat
 from .agents.llm import LLMClient, LLMConfig, PROVIDERS
-from .commentary import TemplateCommentator
+from .commentary import LLMCommentator, TemplateCommentator
 from .memory import TableMemory
 from .personas import PERSONAS, get
 from .stream import play_hand_streaming
@@ -60,12 +62,21 @@ def _build_seats(persona_keys, engine, memory):
     return seats
 
 
+def _build_commentator(spec: str):
+    if not spec or spec == "template":
+        return TemplateCommentator()
+    provider, _, model = spec.partition(":")
+    cfg = LLMConfig(model=model or "llama3.1", base_url=PROVIDERS.get(provider, ""),
+                    api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=60)
+    return LLMCommentator(LLMClient(cfg), persona="You love a big bluff and a cooler.")
+
+
 def _run_session(cfg: dict, emit) -> None:
     """Play a persistent-stack session, emitting events. Runs in a worker thread."""
     keys = cfg["personas"]
     memory = TableMemory(names=[get(k).name for k in keys])
     seats = _build_seats(keys, cfg["engine"], memory)
-    caster = TemplateCommentator()
+    caster = _build_commentator(cfg["commentary"])
     stacks = {s.name: cfg["stack"] for s in seats}
     blinds = (1, 2)
 
@@ -84,6 +95,9 @@ def _run_session(cfg: dict, emit) -> None:
             stacks[s.name] = fin
         memory.record_result({s.name: p for s, p in zip(lineup, result.payoffs)})
         emit({"type": "commentary", "lines": caster.narrate(result.record, memory)})
+        # Let the result and its commentary land before dealing the next hand, so the
+        # call stays with the action instead of trailing behind it.
+        time.sleep(cfg["hand_pause"])
         hand_no += 1
 
     standings = sorted(stacks.items(), key=lambda kv: kv[1], reverse=True)
@@ -103,6 +117,8 @@ async def ws(sock: WebSocket) -> None:
         "reveal": q.get("reveal", "1") != "0",
         "seed": int(q.get("seed", 0)),
         "max_hands": int(q.get("max_hands", 60)),
+        "commentary": q.get("commentary", "template"),
+        "hand_pause": float(q.get("hand_pause", 1.6)),
     }
 
     loop = asyncio.get_event_loop()

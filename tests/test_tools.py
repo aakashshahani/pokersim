@@ -4,7 +4,21 @@ from __future__ import annotations
 
 import random
 
-from pokersim.tools import monte_carlo_equity, pot_odds, required_equity
+from pokersim.tools import exact_equities, monte_carlo_equity, pot_odds, required_equity
+
+
+def test_exact_equities_sum_to_one_and_favor_the_best_hand():
+    # Aces vs Kings preflop, all cards known: AA should be a big favorite, and the two
+    # win probabilities must sum to 1 (someone wins each runout).
+    eqs = exact_equities([("As", "Ah"), ("Ks", "Kh")], (), iters=3000, rng=random.Random(0))
+    assert abs(sum(eqs) - 1.0) < 1e-9
+    assert eqs[0] > eqs[1] and eqs[0] > 0.75
+
+
+def test_exact_equities_locked_on_the_river():
+    # Made flush vs a pair on a complete board: flush is 100% (no cards left to come).
+    eqs = exact_equities([("Ah", "Kh"), ("Qs", "Qd")], ("2h", "7h", "9h", "3c", "4s"))
+    assert eqs[0] == 1.0 and eqs[1] == 0.0
 
 
 def test_pot_odds_basic():

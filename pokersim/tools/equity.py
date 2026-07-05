@@ -20,6 +20,45 @@ _FULL_DECK = [r + s for r in _RANKS for s in _SUITS]
 _EVAL = Evaluator()
 
 
+def exact_equities(
+    holes: list[tuple[str, ...] | list[str]],
+    board: tuple[str, ...] | list[str],
+    iters: int = 1200,
+    rng: random.Random | None = None,
+) -> list[float]:
+    """Win probability for each player when ALL hole cards are known.
+
+    This is the "TV graphic" equity: given every live player's actual cards and the
+    current board, simulate the remaining board runouts and return each player's share
+    of the pot (ties split). Updates naturally as the board fills in. Only meaningful
+    in broadcast mode, where every hand is visible.
+    """
+    n = len(holes)
+    if n == 0:
+        return []
+    if n == 1:
+        return [1.0]
+    rng = rng or random.Random()
+
+    thands = [[Card.new(c) for c in h] for h in holes]
+    board_cards = [Card.new(c) for c in board]
+    known = {c for h in holes for c in h} | set(board)
+    deck = [Card.new(c) for c in _FULL_DECK if c not in known]
+    need = 5 - len(board_cards)
+
+    wins = [0.0] * n
+    runs = 1 if need == 0 else iters
+    for _ in range(runs):
+        full = board_cards + (rng.sample(deck, need) if need else [])
+        scores = [_EVAL.evaluate(full, th) for th in thands]
+        best = min(scores)
+        winners = [i for i, s in enumerate(scores) if s == best]
+        share = 1.0 / len(winners)
+        for i in winners:
+            wins[i] += share
+    return [w / runs for w in wins]
+
+
 def monte_carlo_equity(
     hole: tuple[str, ...] | list[str],
     board: tuple[str, ...] | list[str],

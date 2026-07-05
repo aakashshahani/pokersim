@@ -43,17 +43,21 @@ def play_hand_streaming(
     emit({"type": "hand_start", "hand": hand_number, "players": players,
           "button": hand._button_index(), "blinds": list(blinds), "pot": hand.pot})
 
+    _emit_equities(hand, emit, reveal)  # preflop, all cards known
     street = None
     while hand.running:
         if hand.street != street:
             street = hand.street
             emit({"type": "street", "street": street, "board": hand.board(), "pot": hand.pot})
+            _emit_equities(hand, emit, reveal)  # win% shifts as the board fills in
         seat = hand.actor
         view = hand.build_view(seat)
         action = seats[seat].decide(view)
         hand.apply(action)
         if memory is not None:
             memory.observe(view.seat_name, action, view)
+        if action.type.value == "fold":
+            _emit_equities(hand, emit, reveal)  # fewer players changes everyone's win%
         emit({
             "type": "action",
             "seat": seat,
@@ -92,6 +96,20 @@ def play_hand_streaming(
 def _short(hand: PokerHand, seat: int):
     from .engine import _card
     return [_card(c) for c in hand.state.hole_cards[seat]]
+
+
+def _emit_equities(hand: PokerHand, emit: Emit, reveal: bool) -> None:
+    """In broadcast mode, emit each live player's true win% given all known cards."""
+    if not reveal:
+        return
+    active = [i for i, live in enumerate(hand.state.statuses) if live]
+    if len(active) < 2:
+        return
+    from .tools import exact_equities
+    holes = [_short(hand, i) for i in active]
+    eqs = exact_equities(holes, hand.board(), iters=500)
+    emit({"type": "equities",
+          "equities": {hand.names[active[j]]: round(eqs[j] * 100) for j in range(len(active))}})
 
 
 def _winning_hand(record: dict) -> str | None:

@@ -86,23 +86,19 @@ class TemplateCommentator:
         net = payoffs[players.index(winner)]
         if len(showdown) >= 2:
             hand = " ".join(showdown.get(winner, [])) or "the winner"
-            lines.append(f'At showdown {winner} takes it with {hand} (net {net:+d}).')
+            lines.append(f'{winner} drags it at showdown with {hand}, good for {net:+d}!')
         else:
-            lines.append(f'{winner} scoops it uncontested (net {net:+d}).')
-
-        if memory is not None:
-            read = memory.read(winner)
-            if "not enough" not in read:
-                lines.append(f'The book on {winner}: {read.split(":", 1)[1].strip()}.')
+            lines.append(f'Everyone folds — {winner} takes it down, {net:+d}.')
         return lines
 
 
 _SYSTEM = (
-    "You are an energetic, witty poker commentator calling the action live, like a "
-    "sportscaster. You are given a factual summary of one hand plus scouting reads on "
-    "the players. Deliver 2 to 3 punchy lines of colour commentary: name the drama, "
-    "call out reads and patterns, and react to the result. Do not invent cards or "
-    "actions beyond the summary. Output plain text lines only, no preamble."
+    "You are a hyped-up poker commentator calling the action live, like a boxing or "
+    "sports announcer at the mic. You get a plain summary of one hand. React with real "
+    "energy and emotion: build the drama, pop off on the big moments, needle the losers, "
+    "hype the winner. Keep it to ONE or TWO short, punchy spoken lines. Talk like a human, "
+    "not a report. NEVER cite stats, percentages, VPIP, or jargon. Do not invent cards or "
+    "actions beyond the summary. Output only the spoken lines, no preamble."
 )
 
 
@@ -115,15 +111,13 @@ class LLMCommentator:
         self.name = name
 
     def narrate(self, record: dict, memory: TableMemory | None = None) -> list[str]:
+        # Deliberately no numeric reads: the summary of the action is enough, and stats
+        # make the commentary sound robotic.
         brief = summarize_hand(record)
-        if memory is not None:
-            reads = "\n".join(
-                memory.read(p) for p in record["players"]
-            )
-            brief += "\n\nReads:\n" + reads
         system = _SYSTEM + (f"\n{self.persona}" if self.persona else "")
         try:
             text = self.client.chat(system, brief, json_mode=False)
         except Exception as e:
             return [f"(commentator went quiet: {e})"]
-        return [ln.strip(" -") for ln in text.splitlines() if ln.strip()]
+        lines = [ln.strip(" -*") for ln in text.splitlines() if ln.strip()]
+        return lines[:2]  # keep it tight so it stays ahead of the next hand
