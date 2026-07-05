@@ -88,4 +88,5 @@ class HandResult:
     payoffs: list[int]                # net chips per seat (sums to 0)
     final_stacks: list[int]
     board: list[str]
-    actions: list[tuple[int, Action]] = field(default_factory=list)  # (seat, action) log
+    actions: list[dict] = field(default_factory=list)  # serializable action entries
+    record: dict | None = None        # full hand-history record (players, showdown, ...)

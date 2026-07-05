@@ -111,13 +111,15 @@ def run_hand_graph(
     # A hand can have many betting decisions, so lift the default recursion cap.
     final = _compiled().invoke(init, config={"recursion_limit": 10_000})
 
+    from .history import build_record
+    record = build_record(hand, final["log"], seed=seed, hand_number=hand_number)
     if history is not None:
-        from .history import build_record
-        history.write(build_record(hand, final["log"], seed=seed, hand_number=hand_number))
+        history.write(record)
 
     return HandResult(
         payoffs=hand.payoffs(),
         final_stacks=hand.final_stacks(),
         board=hand.board(),
         actions=final["log"],
+        record=record,
     )
