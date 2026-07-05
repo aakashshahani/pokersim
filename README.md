@@ -76,7 +76,7 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 66 tests
+pytest -q                         # 71 tests
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -157,7 +157,7 @@ pokersim/
   stream.py         event-emitting runner that feeds the live web view
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              66 tests, run in CI on every push
+tests/              71 tests, run in CI on every push
 scripts/            runnable demos (see Quick start), plus serve.py, replay.py, screenshot.py
 ```
 
@@ -165,7 +165,12 @@ scripts/            runnable demos (see Quick start), plus serve.py, replay.py, 
 
 - **Free and local.** With Ollama you can run many different models at no cost, which is
   how model-vs-model works for free. The `LLMClient` is OpenAI-compatible, so a free
-  hosted tier (Groq, OpenRouter) or a paid model is a one-line config change.
+  hosted tier (Groq, OpenRouter) or a paid model is a one-line config change. Set
+  `GROQ_API_KEY` and the web UI offers Groq's bigger free-tier models automatically.
+- **Range-aware.** Agents estimate each opponent's likely *range* of hands (from their
+  reads and their actions this hand) and compute equity against that, not against random
+  cards, so a raise correctly lowers a weak holding's equity. `scripts/ablation.py`
+  measures whether table talk actually changes decisions.
 - **Small models trade accuracy for speed.** Local 3B to 8B models play and comment
   entertainingly but embellish and make mistakes. A larger model tightens that up.
 - **Poker variance is real.** The eval harness reports confidence intervals precisely so

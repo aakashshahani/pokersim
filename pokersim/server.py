@@ -46,17 +46,34 @@ def personas() -> dict:
     return {k: {"name": p.name, "blurb": blurb(k)} for k, p in PERSONAS.items()}
 
 
+# A few good free-tier hosted models, offered when the matching API key is present.
+_HOSTED_MODELS = {
+    "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    "openrouter": ["meta-llama/llama-3.1-70b-instruct"],
+    "together": ["meta-llama/Llama-3.3-70B-Instruct-Turbo"],
+}
+
+
 @app.get("/health")
 def health() -> dict:
-    """Report whether a local Ollama server is reachable and which models it has."""
+    """Report available engines: a local Ollama server and any hosted providers whose
+    API key is set in the environment (e.g. GROQ_API_KEY for Groq's free tier)."""
     import json
     import urllib.request
+
+    ollama, models = False, []
     try:
         with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1.5) as r:
             data = json.loads(r.read())
-        return {"ollama": True, "models": [m["name"] for m in data.get("models", [])]}
+        ollama, models = True, [m["name"] for m in data.get("models", [])]
     except Exception:
-        return {"ollama": False, "models": []}
+        pass
+
+    hosted = {}
+    for provider, offered in _HOSTED_MODELS.items():
+        if os.environ.get(f"{provider.upper()}_API_KEY"):
+            hosted[provider] = offered
+    return {"ollama": ollama, "models": models, "hosted": hosted}
 
 
 def _build_seats(persona_keys, engine, memory, chat):

@@ -463,7 +463,11 @@ async function init(){
       h.models.forEach(m=>{ eng.innerHTML+=`<option value="ollama:${m}">LLM · ${m} (local)</option>`; com.innerHTML+=`<option value="ollama:${m}">LLM · ${m}</option>`; });
     } else {
       $("#engStatus").className="status off";
-      $("#engMsg").textContent="Ollama not running — start it to use LLM players (free). Playing with math bots.";
+      $("#engMsg").textContent="Ollama not running — start it to use local LLM players (free). Playing with math bots.";
+    }
+    // Hosted providers (Groq etc.) whose API key is set — bigger, stronger models.
+    for(const[prov,models]of Object.entries(h.hosted||{})){
+      models.forEach(m=>{ eng.innerHTML+=`<option value="${prov}:${m}">LLM · ${m} (${prov})</option>`; com.innerHTML+=`<option value="${prov}:${m}">LLM · ${m} (${prov})</option>`; });
     }
   }catch(e){ $("#engMsg").textContent="status unavailable"; }
 }
