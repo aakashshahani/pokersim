@@ -16,6 +16,8 @@ It is also **free to run**: the tools are pure Python and the LLM client talks t
 OpenAI-compatible endpoint, so local Ollama models cost nothing. You never need a paid
 API, even for model-vs-model matches.
 
+![demo](docs/demo.gif)
+
 ## The core idea
 
 Reasoning is kept separate from computation. Deterministic code owns the rules and the
@@ -68,7 +70,7 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 55 tests
+pytest -q                         # 59 tests
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -86,6 +88,10 @@ python scripts/broadcast.py --hands 8 tag lag maniac fish
 
 # sit down and play yourself, with a coach in your ear
 python scripts/play.py --stack 300 tag lag maniac
+
+# save a session's hands, then replay one step by step
+python scripts/sitngo.py --stack 200 tag maniac fish --history data/h.jsonl
+python scripts/replay.py data/h.jsonl --hand 0
 
 # watch different models play each other (needs Ollama)
 python scripts/evaluate.py --base-hands 40 --engine ollama:llama3.2:3b tag maniac gto
@@ -133,8 +139,9 @@ pokersim/
   commentary.py     the analyst: template and LLM commentators
   coach.py          real-time advice and post-hand review for a human
   evaluation.py     bb/100 with confidence intervals and variance reduction
-tests/              55 tests, run in CI on every push
-scripts/            runnable demos (see Quick start)
+  replay.py         reconstruct a saved hand step by step from its history record
+tests/              59 tests, run in CI on every push
+scripts/            runnable demos (see Quick start), plus replay.py and make_gif.py
 ```
 
 ## Notes
