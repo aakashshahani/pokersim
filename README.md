@@ -16,13 +16,11 @@ It is also **free to run**: the tools are pure Python and the LLM client talks t
 OpenAI-compatible endpoint, so local Ollama models cost nothing. You never need a paid
 API, even for model-vs-model matches.
 
-![the live web table](docs/table.png)
+![the live web table](docs/table.gif)
 
 *The live web table (`python scripts/serve.py`): agents play in the browser with their
-reasoning shown on each pod and the action streamed live. Below, the same thing in the
-terminal.*
-
-![demo](docs/demo.gif)
+equity, reasoning, and chips shown on each pod, the action streamed live, and optional
+spoken commentary.*
 
 ## The core idea
 
