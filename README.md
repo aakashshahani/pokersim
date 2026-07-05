@@ -94,16 +94,20 @@ pokersim/
   seats/            Seat base class plus Human, Scripted, and Random seats
   tools/            Monte Carlo equity and pot-odds calculators
   agents/           EquitySeat, the LLM client and LLMSeat, prompt serialization
-tests/              engine, side pots, no-leak, tools, agents (23 tests)
-scripts/play_hand.py    headless demo
-scripts/tournament.py   run a match and print a bb/100 leaderboard
+  graph.py          the LangGraph state machine that drives a hand
+  memory.py         TableMemory, structured opponent stats and reads
+  personas.py       named personalities (tight-aggressive, maniac, and so on)
+tests/              engine, side pots, no-leak, tools, agents, graph, memory (29 tests)
+scripts/play_hand.py       headless demo
+scripts/tournament.py      run a match and print a bb/100 leaderboard
+scripts/persona_table.py   a persona table that builds reads as it plays
 ```
 
 ## Roadmap
 
 - Phase 0, deterministic core. Done.
 - Phase 1, tools plus an LLM agent that plays a legal hand, and a free baseline bot. Done.
-- Phase 2, a full table of agents with different personalities, run by LangGraph.
+- Phase 2, a table of personas run by LangGraph, with structured opponent memory. Done.
 - Phase 3, a commentator agent plus a live coach for the human player.
 - Phase 4, a headless evaluation harness. Win rates in big blinds per 100 hands with
   confidence intervals, variance reduction using duplicate hands, and model vs model

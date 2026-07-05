@@ -48,18 +48,21 @@ class LLMSeat(Seat):
         persona: str = "You play solid, balanced poker.",
         iters: int = 1200,
         rng: random.Random | None = None,
+        memory=None,
     ) -> None:
         super().__init__(name)
         self.client = client
         self.persona = persona
         self.iters = iters
         self._rng = rng or random.Random()
+        self.memory = memory  # optional shared TableMemory for opponent reads
         self.last_reasoning: str = ""
 
     def decide(self, view: SeatView) -> Action:
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
-        prompt = render_view(view, equity)
+        reads = self.memory.read_opponents(view.seat_index, view.active) if self.memory else ""
+        prompt = render_view(view, equity, reads)
         system = _SYSTEM.format(persona=self.persona)
 
         try:

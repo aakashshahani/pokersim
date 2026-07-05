@@ -6,6 +6,8 @@ correct rules, correct pots, and per-seat views that never leak hidden informati
 """
 
 from .engine import IllegalActionError, PokerHand
+from .graph import run_hand_graph
+from .memory import SeatStats, TableMemory
 from .orchestrator import play_hand
 from .types import Action, ActionType, HandResult, LegalActions, SeatView
 
@@ -13,6 +15,9 @@ __all__ = [
     "PokerHand",
     "IllegalActionError",
     "play_hand",
+    "run_hand_graph",
+    "TableMemory",
+    "SeatStats",
     "Action",
     "ActionType",
     "SeatView",
