@@ -42,9 +42,21 @@ def build_seats(persona_keys, engine, memory):
                 raise SystemExit(f"unknown engine {engine!r}")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS[provider],
                             api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
+            # The tilter gets a dynamic status line driven by its recent results.
+            status_fn = _tilt_status(memory) if key == "tilter" else None
             # Sharing `memory` is what lets each model read and adapt to the others.
-            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=400, memory=memory))
+            seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=400,
+                                 memory=memory, status_fn=status_fn))
     return seats
+
+
+def _tilt_status(memory):
+    def status(view):
+        if memory.on_tilt(view.seat_index):
+            return ("You just lost a big pot and are ON TILT. Abandon discipline: "
+                    "play looser and more aggressively to win it back.")
+        return "Calm and disciplined."
+    return status
 
 
 def main():
@@ -70,6 +82,7 @@ def main():
     # (Position rotation for a fair leaderboard comes with the Phase 4 eval harness.)
     for h in range(args.hands):
         result = run_hand_graph(players, [200] * n, (1, 2), seed=args.seed + h, memory=memory)
+        memory.record_result(result.payoffs)  # feeds the tilter's mood
         for i in range(n):
             profit[i] += result.payoffs[i]
 

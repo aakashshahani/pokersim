@@ -14,7 +14,9 @@ from __future__ import annotations
 from ..types import SeatView
 
 
-def render_view(view: SeatView, equity: float | None = None, reads: str = "") -> str:
+def render_view(
+    view: SeatView, equity: float | None = None, reads: str = "", status: str = ""
+) -> str:
     legal = view.legal
     live = [i for i, a in enumerate(view.active) if a]
     opponents = [i for i in live if i != view.seat_index]
@@ -39,6 +41,9 @@ def render_view(view: SeatView, equity: float | None = None, reads: str = "") ->
 
             req = required_equity(legal.to_call, view.pot)
             lines.append(f"Tool: pot odds require {req:.1%} equity to call profitably")
+
+    if status:
+        lines.append(f"Your current state: {status}")
 
     if reads:
         lines.append("Reads on live opponents (from their past play):")

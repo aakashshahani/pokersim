@@ -47,10 +47,14 @@ class SeatStats:
 class TableMemory:
     names: list[str]
     stats: dict[int, SeatStats] = field(default_factory=dict)
+    # Hands since each seat last took a big loss. Large = calm; small = on tilt.
+    hands_since_big_loss: list[int] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         for i in range(len(self.names)):
             self.stats.setdefault(i, SeatStats())
+        if not self.hands_since_big_loss:
+            self.hands_since_big_loss = [999] * len(self.names)
 
     def observe(self, seat: int, action: Action, view: SeatView) -> None:
         """Record one public action, with the context it was taken in."""
@@ -73,6 +77,29 @@ class TableMemory:
 
         if action.type is ActionType.FOLD:
             s.folds += 1
+
+    def record_result(
+        self,
+        payoffs: list[int],
+        *,
+        bb: int = 2,
+        big_loss_bb: int = 25,
+        tilt_hands: int = 3,
+    ) -> None:
+        """Called at the end of a hand. Flags a seat as recently stacked (tilt fuel).
+
+        This is pure bookkeeping over public chip results, so it adds no model cost.
+        """
+        threshold = big_loss_bb * bb
+        for i, p in enumerate(payoffs):
+            if p <= -threshold:
+                self.hands_since_big_loss[i] = 0
+            else:
+                self.hands_since_big_loss[i] += 1
+        self._tilt_hands = tilt_hands
+
+    def on_tilt(self, seat: int) -> bool:
+        return self.hands_since_big_loss[seat] < getattr(self, "_tilt_hands", 3)
 
     def read(self, seat: int, min_hands: int = 4) -> str:
         """A short natural-language read on `seat`, or a note that it's too early."""

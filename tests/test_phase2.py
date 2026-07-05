@@ -39,10 +39,25 @@ def test_graph_conserves_chips_over_many_hands():
 # --- personas ----------------------------------------------------------------
 
 def test_personas_present_and_typed():
-    for key in ("tag", "lag", "passive", "maniac", "gto"):
+    expected = {"tag", "lag", "passive", "maniac", "gto",
+                "nit", "exploiter", "herocaller", "trapper", "fish", "tilter"}
+    for key in expected:
         p = get(key)
         assert p.prompt and 0.0 <= p.aggression <= 1.0
-    assert set(PERSONAS) >= {"tag", "lag", "passive", "maniac", "gto"}
+    assert set(PERSONAS) >= expected
+
+
+def test_tilt_triggers_on_big_loss_and_decays():
+    mem = TableMemory(names=["a", "b"])
+    assert not mem.on_tilt(0)                      # calm to start
+    mem.record_result([-100, 100], bb=2, big_loss_bb=25, tilt_hands=3)
+    assert mem.on_tilt(0)                          # seat 0 got stacked -> tilt
+    assert not mem.on_tilt(1)                      # seat 1 won, stays calm
+    mem.record_result([5, -5])                     # small results
+    mem.record_result([5, -5])
+    assert mem.on_tilt(0)                          # still within the tilt window
+    mem.record_result([5, -5])
+    assert not mem.on_tilt(0)                      # cooled off after 3 calm hands
 
 
 # --- memory ------------------------------------------------------------------

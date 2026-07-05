@@ -49,6 +49,7 @@ class LLMSeat(Seat):
         iters: int = 1200,
         rng: random.Random | None = None,
         memory=None,
+        status_fn=None,
     ) -> None:
         super().__init__(name)
         self.client = client
@@ -56,13 +57,16 @@ class LLMSeat(Seat):
         self.iters = iters
         self._rng = rng or random.Random()
         self.memory = memory  # optional shared TableMemory for opponent reads
+        # Optional callable(view) -> str for a dynamic self-status line (e.g. tilt).
+        self.status_fn = status_fn
         self.last_reasoning: str = ""
 
     def decide(self, view: SeatView) -> Action:
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
         reads = self.memory.read_opponents(view.seat_index, view.active) if self.memory else ""
-        prompt = render_view(view, equity, reads)
+        status = self.status_fn(view) if self.status_fn else ""
+        prompt = render_view(view, equity, reads, status)
         system = _SYSTEM.format(persona=self.persona)
 
         try:
