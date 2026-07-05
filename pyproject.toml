@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pokerkit>=0.7,<0.8",
     "treys>=0.1.8",
+    "langgraph>=0.2",
 ]
 
 [project.optional-dependencies]

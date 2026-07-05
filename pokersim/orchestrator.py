@@ -34,7 +34,7 @@ def play_hand(
         random.seed(seed)
 
     hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
-    log: list[tuple[int, object]] = []
+    log: list[dict] = []
 
     while hand.running:
         seat_idx = hand.actor
@@ -42,7 +42,12 @@ def play_hand(
         view = hand.build_view(seat_idx)
         action = seats[seat_idx].decide(view)
         hand.apply(action)  # validates; raises IllegalActionError on a bad move
-        log.append((seat_idx, action))
+        log.append({
+            "seat": seat_idx,
+            "name": view.seat_name,
+            "street": view.street,
+            "action": {"type": action.type.value, "amount": action.amount},
+        })
 
     return HandResult(
         payoffs=hand.payoffs(),

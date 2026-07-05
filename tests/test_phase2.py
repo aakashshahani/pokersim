@@ -25,7 +25,7 @@ def test_graph_matches_plain_loop():
     b = run_hand_graph(_seats(0), [200, 200, 200], seed=99)
     assert a.payoffs == b.payoffs
     assert a.board == b.board
-    assert [t for t, _ in a.actions] == [t for t, _ in b.actions]
+    assert [e["seat"] for e in a.actions] == [e["seat"] for e in b.actions]
 
 
 def test_graph_conserves_chips_over_many_hands():

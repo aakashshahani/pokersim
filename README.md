@@ -99,7 +99,8 @@ pokersim/
   chat.py           TableChat, the table-talk channel agents banter through
   personas.py       named personalities (11 archetypes, from the Nit to the Maniac)
   session.py        Session, persistent stacks across hands with players busting out
-tests/              engine, side pots, no-leak, tools, agents, graph, memory, chat, session (38 tests)
+  history.py        HandHistory, JSONL hand-history persistence for replay and eval
+tests/              engine, positions, tools, agents, graph, memory, chat, session, history (42 tests)
 scripts/play_hand.py       headless demo
 scripts/tournament.py      run a fixed-stack match and print a bb/100 leaderboard
 scripts/persona_table.py   a persona table that builds reads as it plays

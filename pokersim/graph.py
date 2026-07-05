@@ -32,8 +32,18 @@ class HandState(TypedDict, total=False):
     hand: PokerHand
     seats: list[Seat]
     memory: TableMemory | None
-    log: Annotated[list[tuple[int, Action]], operator.add]  # accumulates across turns
+    log: Annotated[list[dict], operator.add]  # serializable action entries, accumulated
     running: bool
+
+
+def _entry(seat: int, view, action: Action) -> dict:
+    """A serializable record of one action, for history and eval."""
+    return {
+        "seat": seat,
+        "name": view.seat_name,
+        "street": view.street,
+        "action": {"type": action.type.value, "amount": action.amount},
+    }
 
 
 def _act(state: HandState) -> dict[str, Any]:
@@ -50,7 +60,7 @@ def _act(state: HandState) -> dict[str, Any]:
     if memory is not None:
         memory.observe(view.seat_name, action, view)  # keyed by identity, not position
 
-    return {"log": [(seat, action)], "running": hand.running}
+    return {"log": [_entry(seat, view, action)], "running": hand.running}
 
 
 def _still_running(state: HandState) -> str:
@@ -78,8 +88,13 @@ def run_hand_graph(
     *,
     seed: int | None = None,
     memory: TableMemory | None = None,
+    history=None,
+    hand_number: int | None = None,
 ) -> HandResult:
-    """Play one hand via the LangGraph state machine. Same result as play_hand()."""
+    """Play one hand via the LangGraph state machine. Same result as play_hand().
+
+    If `history` (a HandHistory) is given, the finished hand is recorded to it.
+    """
     if len(seats) != len(starting_stacks):
         raise ValueError("seats and starting_stacks must be the same length")
     if seed is not None:
@@ -95,6 +110,10 @@ def run_hand_graph(
     }
     # A hand can have many betting decisions, so lift the default recursion cap.
     final = _compiled().invoke(init, config={"recursion_limit": 10_000})
+
+    if history is not None:
+        from .history import build_record
+        history.write(build_record(hand, final["log"], seed=seed, hand_number=hand_number))
 
     return HandResult(
         payoffs=hand.payoffs(),

@@ -8,6 +8,7 @@ correct rules, correct pots, and per-seat views that never leak hidden informati
 from .chat import TableChat
 from .engine import IllegalActionError, PokerHand
 from .graph import run_hand_graph
+from .history import HandHistory, read_hands
 from .memory import SeatStats, TableMemory
 from .orchestrator import play_hand
 from .session import Session
@@ -22,6 +23,8 @@ __all__ = [
     "SeatStats",
     "TableChat",
     "Session",
+    "HandHistory",
+    "read_hands",
     "Action",
     "ActionType",
     "SeatView",

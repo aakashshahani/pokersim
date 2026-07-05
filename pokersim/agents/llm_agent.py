@@ -64,8 +64,20 @@ class LLMSeat(Seat):
         self.chat = chat      # optional shared TableChat: hear and speak table talk
         self.last_reasoning: str = ""
         self.last_table_talk: str = ""
+        # Decision-quality counters (a key model-vs-model metric for the eval harness):
+        # how often did the model error out or propose an illegal action we had to fix?
+        self.n_decisions = 0
+        self.n_fallbacks = 0   # network / parse failures -> safe default
+        self.n_illegal = 0     # parsed fine but the chosen action was not legal
+
+    def legality_rate(self) -> float:
+        """Fraction of decisions the model made cleanly (no fallback, no illegal fix)."""
+        if not self.n_decisions:
+            return 1.0
+        return 1.0 - (self.n_fallbacks + self.n_illegal) / self.n_decisions
 
     def decide(self, view: SeatView) -> Action:
+        self.n_decisions += 1
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
         reads = (
@@ -81,6 +93,7 @@ class LLMSeat(Seat):
             raw = self.client.chat(system, prompt)
             decision = _extract_json(raw)
         except Exception as e:  # network error, bad JSON, etc.
+            self.n_fallbacks += 1
             self.last_reasoning = f"(fell back to a safe action: {e})"
             self.last_table_talk = ""
             return _safe_default(view)
@@ -109,6 +122,7 @@ class LLMSeat(Seat):
             return Action(ActionType.RAISE, amount)
 
         # Illegal or missing choice: never crash the table, take a safe action.
+        self.n_illegal += 1
         self.last_reasoning += "  [illegal/absent choice -> safe default]"
         return _safe_default(view)
 

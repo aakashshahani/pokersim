@@ -22,6 +22,7 @@ import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
 from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.history import HandHistory  # noqa: E402
 from pokersim.memory import TableMemory  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 from pokersim.session import Session  # noqa: E402
@@ -49,12 +50,15 @@ def main():
     ap.add_argument("--stack", type=int, default=400)
     ap.add_argument("--max-hands", type=int, default=500)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--history", help="path to write a JSONL hand history")
     args = ap.parse_args()
 
     names = [f"{get(k).name}[{k}]" for k in args.personas]
     memory = TableMemory(names=names)
     seats = build_seats(args.personas, args.engine, memory)
-    sng = Session(seats, starting_stack=args.stack, blinds=(1, 2), memory=memory)
+    history = HandHistory(args.history) if args.history else None
+    sng = Session(seats, starting_stack=args.stack, blinds=(1, 2),
+                  memory=memory, history=history)
 
     print(f"Sit & Go: {', '.join(names)}")
     print(f"Engine: {args.engine} | starting stack {args.stack} | blinds 1/2\n")
@@ -72,6 +76,10 @@ def main():
     for place, name, chips in sng.standings():
         tag = "  WINNER" if place == 1 else ""
         print(f"  {place}. {name:<26}{chips:>7} chips{tag}")
+
+    if history is not None:
+        history.close()
+        print(f"\nWrote {history.count} hands to {args.history}")
 
 
 if __name__ == "__main__":

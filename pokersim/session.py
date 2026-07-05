@@ -28,6 +28,7 @@ class Session:
     blinds: tuple[int, int] = (1, 2)
     memory: TableMemory | None = None
     chat: TableChat | None = None
+    history: object | None = None  # optional HandHistory to record every hand
 
     stacks: dict[str, int] = field(default_factory=dict)
     hand_count: int = 0
@@ -59,6 +60,7 @@ class Session:
         result = run_hand_graph(
             table, table_stacks, self.blinds,
             seed=seed, memory=self.memory,
+            history=self.history, hand_number=self.hand_count,
         )
 
         # Settle stacks and detect fresh bust-outs.
