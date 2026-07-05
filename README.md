@@ -161,9 +161,12 @@ The Fish              1461   -10,561
 The Calling Station   1387      -462
 ```
 
-Tight-aggressive dominates and the loose, passive callers bleed chips, which is *correct
-poker*. Because the bots are deterministic and free, this scales to tens of thousands of
-hands for tight confidence intervals at no cost.
+Tight, disciplined play dominates and the loose, passive callers bleed chips, which is
+*correct poker*. A separate 3,200-hand run with confidence intervals says the same thing
+honestly: the tightest player is significantly ahead of break-even and the loose players
+(Maniac, Fish, Calling Station) are significantly behind, while the middle of the pack
+stays inside the error bars at this sample. Because the bots are free and deterministic,
+you can scale to tens of thousands of hands for tighter intervals at no cost.
 
 **Does the platform generalize past poker?** Yes, and it is checked against known theory.
 `pokersim/envs/auction.py` is a sealed-bid auction scored by the same Elo/reproducible-run
