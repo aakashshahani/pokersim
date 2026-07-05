@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import time
 
 from ..seats.base import Seat
 from ..tools import monte_carlo_equity
@@ -69,12 +70,30 @@ class LLMSeat(Seat):
         self.n_decisions = 0
         self.n_fallbacks = 0   # network / parse failures -> safe default
         self.n_illegal = 0     # parsed fine but the chosen action was not legal
+        # Observability: one entry per decision (prompt, latency, reasoning, action).
+        # This is the built-in trace that feeds debugging and the future reasoning panel.
+        self.decision_log: list[dict] = []
+        self.last_latency: float = 0.0
 
     def legality_rate(self) -> float:
         """Fraction of decisions the model made cleanly (no fallback, no illegal fix)."""
         if not self.n_decisions:
             return 1.0
         return 1.0 - (self.n_fallbacks + self.n_illegal) / self.n_decisions
+
+    def avg_latency(self) -> float:
+        lats = [d["latency"] for d in self.decision_log]
+        return sum(lats) / len(lats) if lats else 0.0
+
+    def _trace(self, view, prompt, action, ok: bool) -> None:
+        self.decision_log.append({
+            "street": view.street,
+            "prompt": prompt,
+            "latency": self.last_latency,
+            "reasoning": self.last_reasoning,
+            "action": str(action),
+            "clean": ok,
+        })
 
     def decide(self, view: SeatView) -> Action:
         self.n_decisions += 1
@@ -89,20 +108,27 @@ class LLMSeat(Seat):
         prompt = render_view(view, equity, reads, status, chat_text)
         system = _SYSTEM.format(persona=self.persona)
 
+        t0 = time.perf_counter()
         try:
             raw = self.client.chat(system, prompt)
             decision = _extract_json(raw)
         except Exception as e:  # network error, bad JSON, etc.
+            self.last_latency = time.perf_counter() - t0
             self.n_fallbacks += 1
             self.last_reasoning = f"(fell back to a safe action: {e})"
             self.last_table_talk = ""
-            return _safe_default(view)
+            action = _safe_default(view)
+            self._trace(view, prompt, action, ok=False)
+            return action
+        self.last_latency = time.perf_counter() - t0
 
         self.last_reasoning = str(decision.get("reasoning", "")).strip()
         self.last_table_talk = str(decision.get("table_talk", "")).strip()
         if self.chat is not None and self.last_table_talk:
             self.chat.say(self.name, self.last_table_talk)
-        return self._legalize(decision, view)
+        action = self._legalize(decision, view)
+        self._trace(view, prompt, action, ok=True)
+        return action
 
     def _legalize(self, decision: dict, view: SeatView) -> Action:
         """Coerce the model's choice into a guaranteed-legal action."""

@@ -104,6 +104,8 @@ def run_hand_graph(
 
     from .history import build_record
     record = build_record(hand, seed=seed, hand_number=hand_number)
+    if memory is not None:
+        memory.observe_showdown(record)  # learn who fired and got caught with air
     if history is not None:
         history.write(record)
 

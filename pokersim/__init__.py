@@ -14,6 +14,7 @@ from .graph import run_hand_graph
 from .history import HandHistory, read_hands
 from .memory import SeatStats, TableMemory
 from .orchestrator import play_hand
+from .replay import format_replay
 from .session import Session
 from .types import Action, ActionType, HandResult, LegalActions, SeatView
 
@@ -39,6 +40,7 @@ __all__ = [
     "run_match",
     "format_results",
     "PlayerResult",
+    "format_replay",
     "Action",
     "ActionType",
     "SeatView",

@@ -18,7 +18,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from treys import Card as _TCard
+from treys import Evaluator as _TEvaluator
+
 from .types import Action, ActionType, SeatView
+
+# treys rank classes: 1=straight flush ... 8=pair, 9=high card. A player who fired
+# aggressively and showed high card was very likely bluffing.
+_EVAL = _TEvaluator()
+_HIGH_CARD_CLASS = 9
 
 
 @dataclass
@@ -31,6 +39,8 @@ class SeatStats:
     folds: int = 0
     decisions: int = 0
     hands_since_big_loss: int = 999  # small = recently stacked = tilt fuel
+    showdowns: int = 0               # times seen at showdown after firing postflop
+    bluffs_shown: int = 0            # of those, how many were caught with air
 
     def vpip_pct(self) -> float:
         return self.vpip / self.preflop_decisions if self.preflop_decisions else 0.0
@@ -94,15 +104,44 @@ class TableMemory:
     def on_tilt(self, name: str) -> bool:
         return self._stats(name).hands_since_big_loss < self.tilt_hands
 
+    def observe_showdown(self, record: dict) -> None:
+        """Learn from shown-down cards: catch players who fired with air (a bluff).
+
+        Uses only public information (cards actually shown at showdown and the public
+        betting line), so it cannot leak folded hands.
+        """
+        board = record.get("board", [])
+        showdown = record.get("showdown", {})
+        if len(board) < 3 or not showdown:
+            return
+        # Who put in a raise after the flop this hand.
+        fired = {
+            e["name"] for e in record.get("actions", [])
+            if e["street"] in ("flop", "turn", "river") and e["action"]["type"] == "raise"
+        }
+        tboard = [_TCard.new(c) for c in board[:5]]
+        for name, cards in showdown.items():
+            if name not in fired or len(cards) != 2:
+                continue
+            try:
+                rank = _EVAL.evaluate(tboard, [_TCard.new(cards[0]), _TCard.new(cards[1])])
+            except Exception:
+                continue
+            s = self._stats(name)
+            s.showdowns += 1
+            if _EVAL.get_rank_class(rank) >= _HIGH_CARD_CLASS:
+                s.bluffs_shown += 1
+
     def read(self, name: str, min_hands: int = 4) -> str:
         """A short natural-language read on a player, or a note that it's too early."""
         s = self._stats(name)
         if s.decisions < min_hands:
             return f"{name}: not enough data yet"
+        tell = f", caught bluffing {s.bluffs_shown}x" if s.bluffs_shown else ""
         return (
             f"{name}: {_style_label(s)} "
             f"(VPIP {s.vpip_pct():.0%}, PFR {s.pfr_pct():.0%}, "
-            f"postflop aggression {s.aggression():.1f})"
+            f"postflop aggression {s.aggression():.1f}{tell})"
         )
 
     def read_opponents(self, hero: str, opponents: list[str]) -> str:
