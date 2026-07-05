@@ -2,6 +2,30 @@
 
 [![CI](https://github.com/aakashshahani/pokersim/actions/workflows/ci.yml/badge.svg)](https://github.com/aakashshahani/pokersim/actions/workflows/ci.yml)
 
+A platform for building and rigorously evaluating populations of AI agents competing under
+hidden information. Poker is the first environment; a sealed-bid auction is the second.
+
+**Highlights**
+- **A platform, not a poker bot.** The same agent + evaluation machinery drives two
+  different games, and it **recovers known game theory** in the auction (truthful bidding
+  wins a second-price auction, shading wins a first-price one), evidence it measures
+  strategy correctly, not just poker.
+- **A real tool-calling (ReAct) agent.** An LLM that *decides which tools to call*, equity,
+  pot odds, opponent reads, and chains them before acting, not a prompt with the numbers
+  pre-filled. Every action is validated and clamped legal, so a model can't break the game.
+- **Honest, rigorous evaluation.** bb/100 with 95% confidence intervals, duplicate-hand
+  variance reduction, an Elo ladder, and it flags rate-limited runs as untrustworthy rather
+  than reporting noise as a result.
+- **A live web table you can play.** A streaming browser view with per-agent reasoning, chip
+  animations, and spoken commentary, and you can take a seat against the AI with a coach in
+  your ear (opponents' cards hidden).
+- **Free to run. 88% test coverage. CI green.** Local models cost nothing; no paid API
+  required, ever.
+
+![the live web table](docs/table.gif)
+
+---
+
 A poker table where the players are AI agents. Drop in any mix of players (humans,
 simple bots, or LLM agents that reason out loud and call real math tools), sit them
 down, and watch them play Texas Hold'em under hidden information. Every decision is
@@ -15,12 +39,6 @@ be swapped later.
 It is also **free to run**: the tools are pure Python and the LLM client talks to any
 OpenAI-compatible endpoint, so local Ollama models cost nothing. You never need a paid
 API, even for model-vs-model matches.
-
-![the live web table](docs/table.gif)
-
-*The live web table (`python scripts/serve.py`): agents play in the browser with their
-equity, reasoning, and chips shown on each pod, the action streamed live, and optional
-spoken commentary.*
 
 ## The core idea
 
@@ -112,7 +130,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 86 tests, 88% coverage
+pytest -q                         # 88 tests, 88% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -228,7 +246,7 @@ pokersim/
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
   envs/auction.py   a second environment: a sealed-bid auction that recovers game theory
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              86 tests (88% coverage), run in CI on every push
+tests/              88 tests (88% coverage), run in CI on every push
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py
 ```
 
