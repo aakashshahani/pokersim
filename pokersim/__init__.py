@@ -5,6 +5,7 @@ memory, web UI, eval) will be built on the guarantees this package provides:
 correct rules, correct pots, and per-seat views that never leak hidden information.
 """
 
+from .chat import TableChat
 from .engine import IllegalActionError, PokerHand
 from .graph import run_hand_graph
 from .memory import SeatStats, TableMemory
@@ -18,6 +19,7 @@ __all__ = [
     "run_hand_graph",
     "TableMemory",
     "SeatStats",
+    "TableChat",
     "Action",
     "ActionType",
     "SeatView",

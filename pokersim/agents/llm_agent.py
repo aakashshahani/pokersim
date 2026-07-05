@@ -34,7 +34,8 @@ _SYSTEM = (
     "{persona}\n"
     "Respond with ONLY a JSON object of the form:\n"
     '{{"action": "fold" | "check_call" | "raise", "amount": <int, only for raise>, '
-    '"reasoning": "<one short sentence>"}}\n'
+    '"reasoning": "<one short sentence>", "table_talk": "<optional short line said '
+    'out loud to the table, or empty>"}}\n'
     "Choose only from the legal actions listed. For a raise, amount is the total to "
     "raise TO and must be within the stated band."
 )
@@ -50,6 +51,7 @@ class LLMSeat(Seat):
         rng: random.Random | None = None,
         memory=None,
         status_fn=None,
+        chat=None,
     ) -> None:
         super().__init__(name)
         self.client = client
@@ -59,14 +61,17 @@ class LLMSeat(Seat):
         self.memory = memory  # optional shared TableMemory for opponent reads
         # Optional callable(view) -> str for a dynamic self-status line (e.g. tilt).
         self.status_fn = status_fn
+        self.chat = chat      # optional shared TableChat: hear and speak table talk
         self.last_reasoning: str = ""
+        self.last_table_talk: str = ""
 
     def decide(self, view: SeatView) -> Action:
         n_opp = max(1, sum(view.active) - 1)
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
         reads = self.memory.read_opponents(view.seat_index, view.active) if self.memory else ""
         status = self.status_fn(view) if self.status_fn else ""
-        prompt = render_view(view, equity, reads, status)
+        chat_text = self.chat.recent_text() if self.chat is not None else ""
+        prompt = render_view(view, equity, reads, status, chat_text)
         system = _SYSTEM.format(persona=self.persona)
 
         try:
@@ -74,9 +79,13 @@ class LLMSeat(Seat):
             decision = _extract_json(raw)
         except Exception as e:  # network error, bad JSON, etc.
             self.last_reasoning = f"(fell back to a safe action: {e})"
+            self.last_table_talk = ""
             return _safe_default(view)
 
         self.last_reasoning = str(decision.get("reasoning", "")).strip()
+        self.last_table_talk = str(decision.get("table_talk", "")).strip()
+        if self.chat is not None and self.last_table_talk:
+            self.chat.say(self.name, self.last_table_talk)
         return self._legalize(decision, view)
 
     def _legalize(self, decision: dict, view: SeatView) -> Action:

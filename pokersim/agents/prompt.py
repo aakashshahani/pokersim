@@ -15,7 +15,11 @@ from ..types import SeatView
 
 
 def render_view(
-    view: SeatView, equity: float | None = None, reads: str = "", status: str = ""
+    view: SeatView,
+    equity: float | None = None,
+    reads: str = "",
+    status: str = "",
+    chat: str = "",
 ) -> str:
     legal = view.legal
     live = [i for i, a in enumerate(view.active) if a]
@@ -48,6 +52,10 @@ def render_view(
     if reads:
         lines.append("Reads on live opponents (from their past play):")
         lines.append(reads)
+
+    if chat:
+        lines.append("Recent table talk:")
+        lines.append(chat)
 
     options = []
     if legal.can_fold:

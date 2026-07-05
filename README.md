@@ -95,9 +95,10 @@ pokersim/
   tools/            Monte Carlo equity and pot-odds calculators
   agents/           EquitySeat, the LLM client and LLMSeat, prompt serialization
   graph.py          the LangGraph state machine that drives a hand
-  memory.py         TableMemory, structured opponent stats and reads
-  personas.py       named personalities (tight-aggressive, maniac, and so on)
-tests/              engine, side pots, no-leak, tools, agents, graph, memory (29 tests)
+  memory.py         TableMemory, structured opponent stats and reads, tilt tracking
+  chat.py           TableChat, the table-talk channel agents banter through
+  personas.py       named personalities (11 archetypes, from the Nit to the Maniac)
+tests/              engine, side pots, no-leak, tools, agents, graph, memory, chat (34 tests)
 scripts/play_hand.py       headless demo
 scripts/tournament.py      run a match and print a bb/100 leaderboard
 scripts/persona_table.py   a persona table that builds reads as it plays

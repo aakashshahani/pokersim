@@ -24,12 +24,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
 from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.chat import TableChat  # noqa: E402
 from pokersim.graph import run_hand_graph  # noqa: E402
 from pokersim.memory import TableMemory  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 
 
-def build_seats(persona_keys, engine, memory):
+def build_seats(persona_keys, engine, memory, chat):
     seats = []
     for i, key in enumerate(persona_keys):
         p = get(key)
@@ -44,9 +45,9 @@ def build_seats(persona_keys, engine, memory):
                             api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
             # The tilter gets a dynamic status line driven by its recent results.
             status_fn = _tilt_status(memory) if key == "tilter" else None
-            # Sharing `memory` is what lets each model read and adapt to the others.
+            # Sharing `memory` and `chat` is what lets each model read, adapt, and banter.
             seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=400,
-                                 memory=memory, status_fn=status_fn))
+                                 memory=memory, status_fn=status_fn, chat=chat))
     return seats
 
 
@@ -73,7 +74,8 @@ def main():
 
     names = [f"{get(k).name}[{k}]" for k in args.personas]
     memory = TableMemory(names=names)
-    players = build_seats(args.personas, args.engine, memory)
+    chat = TableChat()
+    players = build_seats(args.personas, args.engine, memory, chat)
     profit = [0] * n
 
     print(f"Table: {', '.join(names)}")
@@ -81,10 +83,14 @@ def main():
     # Fixed seats so the memory's per-seat stats stay tied to one player across hands.
     # (Position rotation for a fair leaderboard comes with the Phase 4 eval harness.)
     for h in range(args.hands):
+        said = len(chat)
         result = run_hand_graph(players, [200] * n, (1, 2), seed=args.seed + h, memory=memory)
         memory.record_result(result.payoffs)  # feeds the tilter's mood
         for i in range(n):
             profit[i] += result.payoffs[i]
+        # Show any banter from this hand as it happens.
+        for speaker, text in chat.lines[said:]:
+            print(f'  hand {h}: {speaker}: "{text}"')
 
     print(f"{'seat':<26}{'net':>8}{'bb/100':>10}")
     print("-" * 44)
