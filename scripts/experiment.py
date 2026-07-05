@@ -40,7 +40,7 @@ def _pace(provider):
     # instead of getting 429'd into fallback actions. ~5s keeps ~500-token prompts under
     # Groq's ~12k TPM. Slower, but the data is clean (watch the legal% column: it must be
     # ~100%, an 8% there means rate limits corrupted the run).
-    return {"groq": 5.0, "gemini": 4.2, "cerebras": 2.1,
+    return {"groq": 5.0, "gemini": 6.5, "cerebras": 2.1,
             "openrouter": 3.0, "together": 3.0}.get(provider, 0.0)
 
 
@@ -89,7 +89,7 @@ def main():
     pr(f"\n## Experiment 2 - which PERSONA wins most (fixed model = {args.model}, vs the eq field)")
     pr(f"{'persona':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
     rows = []
-    for key in ["nit", "tag", "gto", "lag", "maniac"]:   # tight -> loose spread
+    for key in ["nit", "gto", "maniac"]:   # tight -> loose spread
         bb, ci, legal, n = run_config(args.model, key, args.hands, args.seed)
         rows.append((key, bb, ci, legal))
         pr(f"{get(key).name + ' [' + key + ']':<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}")
