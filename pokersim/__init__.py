@@ -6,6 +6,7 @@ correct rules, correct pots, and per-seat views that never leak hidden informati
 """
 
 from .chat import TableChat
+from .coach import Advice, LLMCoach, TemplateCoach, coached_input, follow_coach
 from .commentary import LLMCommentator, TemplateCommentator, summarize_hand
 from .engine import IllegalActionError, PokerHand
 from .graph import run_hand_graph
@@ -29,6 +30,11 @@ __all__ = [
     "TemplateCommentator",
     "LLMCommentator",
     "summarize_hand",
+    "TemplateCoach",
+    "LLMCoach",
+    "Advice",
+    "coached_input",
+    "follow_coach",
     "Action",
     "ActionType",
     "SeatView",

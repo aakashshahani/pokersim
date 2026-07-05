@@ -101,8 +101,10 @@ pokersim/
   session.py        Session, persistent stacks across hands with players busting out
   history.py        HandHistory, JSONL hand-history persistence for replay and eval
   commentary.py     the analyst: template (free) and LLM play-by-play commentators
-tests/              engine, positions, tools, agents, graph, memory, chat, session, history, commentary (46 tests)
+  coach.py          the coach: real-time equity/pot-odds advice and post-hand review
+tests/              engine, positions, tools, agents, graph, memory, chat, session, history, commentary, coach (50 tests)
 scripts/play_hand.py       headless demo
+scripts/play.py            sit down and play against the AI with a coach in your ear
 scripts/tournament.py      run a fixed-stack match and print a bb/100 leaderboard
 scripts/persona_table.py   a persona table that builds reads as it plays
 scripts/sitngo.py          a single-table sit-and-go played until one winner remains
@@ -114,7 +116,7 @@ scripts/broadcast.py       play a session with live commentary calling the actio
 - Phase 0, deterministic core. Done.
 - Phase 1, tools plus an LLM agent that plays a legal hand, and a free baseline bot. Done.
 - Phase 2, a table of personas run by LangGraph, with structured opponent memory. Done.
-- Phase 3, the analyst/commentator that narrates the action (text ready for TTS). Done.
+- Phase 3, the analyst/commentator (TTS-ready) plus a human coach and interactive play. Done.
 - Phase 3, a commentator agent plus a live coach for the human player.
 - Phase 4, a headless evaluation harness. Win rates in big blinds per 100 hands with
   confidence intervals, variance reduction using duplicate hands, and model vs model
