@@ -26,6 +26,7 @@ import time
 
 from .agents import EquitySeat, LLMSeat
 from .agents.llm import LLMClient, LLMConfig, PROVIDERS
+from .chat import TableChat
 from .commentary import LLMCommentator, TemplateCommentator
 from .memory import TableMemory
 from .personas import PERSONAS, blurb, get
@@ -58,7 +59,7 @@ def health() -> dict:
         return {"ollama": False, "models": []}
 
 
-def _build_seats(persona_keys, engine, memory):
+def _build_seats(persona_keys, engine, memory, chat):
     seats = []
     for i, key in enumerate(persona_keys):
         p = get(key)
@@ -70,8 +71,10 @@ def _build_seats(persona_keys, engine, memory):
             provider, _, model = engine.partition(":")
             cfg = LLMConfig(model=model or "llama3.2:3b", base_url=PROVIDERS.get(provider, ""),
                             api_key=os.environ.get(f"{provider.upper()}_API_KEY"), timeout=180)
+            # Sharing `memory` and `chat` is what lets agents read opponents and both
+            # hear and speak table talk, so the persuasive personas actually interact.
             seats.append(LLMSeat(name, LLMClient(cfg), persona=p.prompt, iters=250,
-                                 memory=memory, rng=rng))
+                                 memory=memory, chat=chat, rng=rng))
     return seats
 
 
@@ -88,7 +91,8 @@ def _run_session(cfg: dict, emit) -> None:
     """Play a persistent-stack session, emitting events. Runs in a worker thread."""
     keys = cfg["personas"]
     memory = TableMemory(names=[get(k).name for k in keys])
-    seats = _build_seats(keys, cfg["engine"], memory)
+    chat = TableChat()
+    seats = _build_seats(keys, cfg["engine"], memory, chat)
     caster = _build_commentator(cfg["commentary"])
     stacks = {s.name: cfg["stack"] for s in seats}
     blinds = (1, 2)

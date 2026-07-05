@@ -98,6 +98,13 @@ button{font-family:inherit; cursor:pointer}
 .cchip.b{background:conic-gradient(var(--blue) 0 25%,#fff 0 50%,var(--blue) 0 75%,#fff 0)}
 .cchip.g{background:conic-gradient(var(--gold) 0 25%,#3a2f10 0 50%,var(--gold) 0 75%,#3a2f10 0)}
 .flychip{position:absolute; width:22px;height:22px;border-radius:50%; z-index:30; pointer-events:none; box-shadow:0 3px 8px rgba(0,0,0,.5); transition:transform .55s cubic-bezier(.3,.7,.3,1), opacity .55s}
+/* chip stacks */
+.chipstack{position:relative;width:26px;height:24px;display:inline-block;vertical-align:middle}
+.chipstack .disc{position:absolute;left:1px;width:24px;height:9px;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.55);border:1px solid rgba(0,0,0,.35)}
+.chipstack .disc::after{content:"";position:absolute;left:3px;right:3px;top:1px;bottom:1px;border-radius:50%;border:1px dashed rgba(255,255,255,.55)}
+/* confetti */
+.confetti{position:absolute;top:-14px;width:8px;height:13px;border-radius:2px;z-index:35;pointer-events:none;animation:fall 1.5s ease-in forwards}
+@keyframes fall{to{transform:translate(var(--x),105vh) rotate(600deg);opacity:.15}}
 
 /* ---- side panel ---- */
 #setup{padding:14px 14px 12px; border-bottom:1px solid var(--line)}
@@ -157,7 +164,7 @@ button{font-family:inherit; cursor:pointer}
     <div id="stage">
       <div class="felt"><div class="rail-logo">POKERSIM</div></div>
       <div class="center">
-        <div id="pot" class="pot"><span class="cchip g"></span><span id="potv">0</span></div>
+        <div id="pot" class="pot"><span id="potstack"></span><span id="potv">0</span></div>
         <div id="board" class="board"></div>
       </div>
       <div id="seats"></div>
@@ -276,7 +283,7 @@ function layout(players){
     // bet chip line positioned between seat and center
     const be=document.createElement("div"); be.className="betline";
     be.style.left=(50+(pos.x-50)*0.55)+"%"; be.style.top=(52+(pos.y-52)*0.55)+"%";
-    be.innerHTML=`<span class="cchip"></span><span class="v"></span>`;
+    be.innerHTML=`<span class="sh"></span><span class="v"></span>`;
     betsEl.appendChild(be); betEls[p.name]=be;
   });
 }
@@ -303,10 +310,25 @@ function think(name,reasoning,talk){
   t.textContent=talk?("“"+talk+"”"):msg; t.className="think show"+(talk?" talk":"");
   clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove("show"),2600);
 }
+const CHIP=[[500,"#6d4bd0"],[100,"#26303b"],[25,"#2fa84a"],[5,"#d23b3b"],[1,"#e8e8e8"]];
+function chipColor(a){for(const[v,c]of CHIP)if(a>=v)return c; return "#e8e8e8";}
+function chipStack(a){
+  const n=Math.max(1,Math.min(6,Math.round(Math.log10(a+1)*2.2)+1)), c=chipColor(a);
+  let h=""; for(let i=0;i<n;i++) h+=`<div class="disc" style="bottom:${i*4}px;background:${c}"></div>`;
+  return `<div class="chipstack">${h}</div>`;
+}
+function setPot(v){ $("#potv").textContent=v; $("#potstack").innerHTML=v>0?chipStack(v):""; }
 function setBet(name,amt){
   const be=betEls[name]; if(!be)return;
-  if(amt>0){be.querySelector(".v").textContent=amt; be.classList.add("show");}
+  if(amt>0){be.querySelector(".v").textContent=amt; be.querySelector(".sh").innerHTML=chipStack(amt); be.classList.add("show");}
   else be.classList.remove("show");
+}
+function confetti(){
+  const cols=["#f0c150","#3fb950","#4f8bff","#e5484d","#ffffff"];
+  for(let i=0;i<54;i++){const c=document.createElement("div");c.className="confetti";
+    c.style.left=Math.random()*100+"%";c.style.background=cols[i%cols.length];
+    c.style.animationDelay=(Math.random()*0.35)+"s";c.style.setProperty("--x",(Math.random()*200-100)+"px");
+    stage.appendChild(c);setTimeout(()=>c.remove(),1700);}
 }
 function updateEquities(map){
   order.forEach(nm=>{
@@ -352,7 +374,7 @@ function handle(ev){
     ev.players.forEach((p,i)=>SFX.deal(i));
     lastPot=ev.pot; updateEquities(null);
     $("#hHand").textContent=ev.hand+1; $("#hBlinds").textContent=ev.blinds.join("/"); $("#hPlayers").textContent=ev.players.length;
-    $("#potv").textContent=ev.pot;
+    setPot(ev.pot);
     const bn=ev.players[ev.button]&&ev.players[ev.button].name;
     if(bn)pods[bn].querySelector(".dealer").style.display="flex";
     log("hand",`Hand ${ev.hand+1} &mdash; ${ev.players.map(p=>p.name).join(", ")}`);
@@ -361,7 +383,7 @@ function handle(ev){
     collectBets();
     const cards=ev.board;
     for(let i=boardShown;i<cards.length;i++){const el=cardEl(cards[i]); el.classList.add("flip"); el.style.animationDelay=((i-boardShown)*0.12)+"s"; boardEl.appendChild(el); SFX.deal(i-boardShown);}
-    boardShown=cards.length; $("#potv").textContent=ev.pot; lastPot=ev.pot;
+    boardShown=cards.length; setPot(ev.pot); lastPot=ev.pot;
     if(ev.street!=="preflop") log("act",`<b>${ev.street} —</b> ${cards.join(" ")}`);
   }
   else if(ev.type==="equities"){ updateEquities(ev.equities); }
@@ -380,19 +402,19 @@ function handle(ev){
     think(ev.name,ev.reasoning,ev.talk);
     const verb=a.type==="raise"?("raises to "+a.amount):(a.type==="check_call"?"checks/calls":"folds");
     log("act",`<b>${ev.name}</b> ${verb}`);
-    lastPot=ev.pot; $("#potv").textContent=ev.pot;
+    lastPot=ev.pot; setPot(ev.pot);
   }
   else if(ev.type==="showdown"){
     for(const[name,cards]of Object.entries(ev.shown)) dealHole(name,cards,0);
     updateEquities(null);
   }
   else if(ev.type==="result"){
-    collectBets(); SFX.win(); updateEquities(null);
+    collectBets(); SFX.win(); updateEquities(null); confetti();
     (ev.winners||[ev.winner]).forEach(w=>{ const p=pod(w); if(p){p.classList.remove("folded");p.classList.add("winner");
       const wl=p.querySelector(".winlabel"); wl.textContent=(ev.winning_hand?ev.winning_hand+" · ":"")+"+"+Math.max(...ev.payoffs); wl.classList.add("show");
       flyChip($("#pot"),pods[w],"g"); flyChip($("#pot"),pods[w],"g");}});
     ev.final_stacks.forEach((s,i)=>{const nm=order[i],pp=pod(nm); if(pp){pp.querySelector(".stk").textContent=s.toLocaleString(); if(s===0)pp.classList.add("out");}});
-    $("#potv").textContent=0;
+    setPot(0);
     log("res",`${ev.winner} wins${ev.winning_hand?" with "+ev.winning_hand:""} (+${Math.max(...ev.payoffs)})`);
     setTimeout(()=>$$(".pod.winner").forEach(p=>{p.classList.remove("winner");p.querySelector(".winlabel").classList.remove("show");}),1800);
   }
