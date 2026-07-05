@@ -45,7 +45,7 @@ prompt in a loop.
 - **Gives agents real tools.** A Monte Carlo equity calculator and a pot-odds calculator,
   both pure Python. LLM agents get the numbers in their prompt and every action they
   return is validated and clamped to a legal move, so a model can never break the game.
-- **Has personalities that adapt.** Eleven personas (tight-aggressive, maniac, calling
+- **Has personalities that adapt.** Fifteen personas (tight-aggressive, maniac, calling
   station, exploiter, trickster, and more), structured opponent memory that builds reads
   from public actions, a tilt mechanism, and a table-talk channel the agents banter
   through and react to.
@@ -76,7 +76,7 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 64 tests
+pytest -q                         # 66 tests
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -145,7 +145,7 @@ pokersim/
   seats/            Seat base class plus Human, Scripted, and Random seats
   tools/            Monte Carlo equity and pot-odds calculators
   agents/           EquitySeat, the LLM client and LLMSeat, prompt serialization
-  personas.py       eleven named personalities
+  personas.py       fifteen named personalities
   memory.py         TableMemory, structured opponent reads and tilt tracking
   chat.py           TableChat, the table-talk channel
   session.py        persistent stacks across hands with players busting out
@@ -157,7 +157,7 @@ pokersim/
   stream.py         event-emitting runner that feeds the live web view
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              64 tests, run in CI on every push
+tests/              66 tests, run in CI on every push
 scripts/            runnable demos (see Quick start), plus serve.py, replay.py, screenshot.py
 ```
 

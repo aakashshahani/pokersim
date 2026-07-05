@@ -183,3 +183,27 @@ def get(key: str) -> Persona:
     if key not in PERSONAS:
         raise KeyError(f"unknown persona {key!r}; known: {list(PERSONAS)}")
     return PERSONAS[key]
+
+
+# Short human-readable blurbs for the UI (one line each).
+BLURBS: dict[str, str] = {
+    "tag": "Tight-aggressive. Folds a lot, but bets hard when he plays.",
+    "lag": "Loose-aggressive. Plays many hands and piles on pressure.",
+    "passive": "Calling station. Calls everything, almost never raises.",
+    "maniac": "Raises and re-raises relentlessly. Loves to gamble.",
+    "gto": "Balanced, solver-style play. Hard to exploit.",
+    "nit": "Ultra-tight and risk-averse. Only plays premium hands.",
+    "exploiter": "Hunts and attacks each opponent's specific weakness.",
+    "herocaller": "Never believes you. Snaps off bluffs with weak hands.",
+    "trapper": "Slow-plays monsters to induce bluffs, then springs the trap.",
+    "fish": "Recreational. Plays too many hands and chases draws.",
+    "tilter": "Solid until he loses a big pot, then goes on wild tilt.",
+    "trickster": "Fearless bluffer. Represents hands he doesn't have.",
+    "chameleon": "Changes gears to poison the reads others build on him.",
+    "detective": "Reads-based. Deduces your hand and makes called shots.",
+    "needler": "Chatty table captain who runs his mouth to rattle you.",
+}
+
+
+def blurb(key: str) -> str:
+    return BLURBS.get(key, "")

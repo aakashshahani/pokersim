@@ -100,9 +100,23 @@ button{font-family:inherit; cursor:pointer}
 .flychip{position:absolute; width:22px;height:22px;border-radius:50%; z-index:30; pointer-events:none; box-shadow:0 3px 8px rgba(0,0,0,.5); transition:transform .55s cubic-bezier(.3,.7,.3,1), opacity .55s}
 
 /* ---- side panel ---- */
-#setup{padding:14px 14px 10px; border-bottom:1px solid var(--line)}
-#setup h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin-bottom:10px}
+#setup{padding:14px 14px 12px; border-bottom:1px solid var(--line)}
+#setup h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);margin:2px 0 8px}
+#setup h2:not(:first-child){margin-top:14px}
 .fld{margin-bottom:9px}
+.status{font-size:11px;margin:2px 0 4px;padding:6px 9px;border-radius:7px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:7px}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.status.on .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.status.off .dot{background:#6b7683}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:186px;overflow-y:auto;padding:2px 4px 2px 0}
+.pgrid::-webkit-scrollbar{width:6px}.pgrid::-webkit-scrollbar-thumb{background:#2a3a4d;border-radius:3px}
+.pcard{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 9px;cursor:pointer;transition:.14s;user-select:none}
+.pcard:hover{border-color:#3a4c64;transform:translateY(-1px)}
+.pcard.sel{border-color:var(--gold);background:rgba(240,193,80,.1);box-shadow:0 0 0 1px var(--gold) inset}
+.pcard .pn{font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}
+.pcard .pb{font-size:10px;color:var(--dim);line-height:1.3;margin-top:3px}
+.selrow{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--dim);margin:6px 0 2px}
+.selrow b{color:var(--gold)}
 .fld label{display:block;font-size:11px;color:var(--dim);margin-bottom:3px}
 .fld input,.fld select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 9px;font-size:13px}
 .grid2{display:flex;gap:8px}.grid2>div{flex:1}
@@ -153,21 +167,27 @@ button{font-family:inherit; cursor:pointer}
 
     <div id="side">
       <div id="setup">
-        <h2>Table setup</h2>
-        <div class="fld"><label>Players (persona keys)</label><input id="personas" value="tag,lag,maniac,fish,gto"/></div>
+        <h2>Who plays the agents</h2>
+        <div class="fld"><label>Engine (the brain behind every seat)</label>
+          <select id="engine"></select></div>
+        <div id="engStatus" class="status off"><span class="dot"></span><span id="engMsg">checking…</span></div>
+
+        <h2>Players</h2>
+        <div class="selrow"><span>click to add or remove</span><span><b id="selCount">0</b> selected</span></div>
+        <div id="pgrid" class="pgrid"></div>
+
+        <h2>Options</h2>
         <div class="grid2">
-          <div class="fld"><label>Engine</label><input id="engine" value="eq"/></div>
           <div class="fld"><label>Stack</label><input id="stack" value="400"/></div>
+          <div class="fld"><label>Speed (s/action)</label><input id="delay" value="0.9"/></div>
         </div>
         <div class="grid2">
-          <div class="fld"><label>Speed (s/action)</label><input id="delay" value="0.9"/></div>
-          <div class="fld"><label>Reveal cards</label><select id="reveal"><option value="1">Broadcast</option><option value="0">Hidden</option></select></div>
+          <div class="fld"><label>Reveal cards</label><select id="reveal"><option value="1">Broadcast (show cards)</option><option value="0">Hidden</option></select></div>
+          <div class="fld"><label>Commentary</label><select id="commentary"></select></div>
         </div>
-        <div class="fld"><label>Commentary</label><input id="commentary" value="template" title="template (free/instant) or ollama:llama3.1"/></div>
         <label class="chk"><input type="checkbox" id="sound" checked/> Sound effects</label>
-        <label class="chk"><input type="checkbox" id="audio"/> Spoken commentary</label>
+        <label class="chk"><input type="checkbox" id="audio"/> Speak commentary aloud</label>
         <button id="go">Start table</button>
-        <div class="mini"><span>persona keys:</span><span>tag lag passive maniac gto nit ...</span></div>
       </div>
       <div id="feedwrap">
         <div id="feedtabs"><div class="tab on" data-f="all">All</div><div class="tab" data-f="com">Commentary</div><div class="tab" data-f="act">Action</div></div>
@@ -392,9 +412,40 @@ function handle(ev){
 
 $$(".tab").forEach(t=>t.onclick=()=>{$$(".tab").forEach(x=>x.classList.remove("on"));t.classList.add("on");filter=t.dataset.f;applyFilter();});
 
+function selectedPersonas(){return [...$$("#pgrid .pcard.sel")].map(c=>c.dataset.key);}
+function updateSel(){const n=selectedPersonas().length; $("#selCount").textContent=n; $("#go").disabled=n<2; $("#go").style.opacity=n<2?.5:1;}
+
+async function init(){
+  const ps=await (await fetch("/personas")).json();
+  const grid=$("#pgrid"), def=new Set(["tag","lag","maniac","fish","gto"]);
+  for(const[k,info]of Object.entries(ps)){
+    const c=document.createElement("div"); c.className="pcard"+(def.has(k)?" sel":""); c.dataset.key=k;
+    c.innerHTML=`<div class="pn">${emojiFor(info.name)} ${info.name}</div><div class="pb">${info.blurb}</div>`;
+    c.onclick=()=>{c.classList.toggle("sel");updateSel();};
+    grid.appendChild(c);
+  }
+  updateSel();
+  const eng=$("#engine"), com=$("#commentary");
+  eng.innerHTML=`<option value="eq">Equity bots — free, no LLM</option>`;
+  com.innerHTML=`<option value="template">Template — free, instant</option>`;
+  try{
+    const h=await (await fetch("/health")).json();
+    if(h.ollama){
+      $("#engStatus").className="status on";
+      $("#engMsg").textContent=`Ollama running · ${h.models.length} model(s) available`;
+      h.models.forEach(m=>{ eng.innerHTML+=`<option value="ollama:${m}">LLM · ${m} (local)</option>`; com.innerHTML+=`<option value="ollama:${m}">LLM · ${m}</option>`; });
+    } else {
+      $("#engStatus").className="status off";
+      $("#engMsg").textContent="Ollama not running — start it to use LLM players (free). Playing with math bots.";
+    }
+  }catch(e){ $("#engMsg").textContent="status unavailable"; }
+}
+init();
+
 $("#go").onclick=()=>{
+  const personas=selectedPersonas(); if(personas.length<2){return;}
   if(ws)ws.close(); feed.innerHTML=""; $("#overlay").classList.remove("show"); SFX.resume();
-  const q=new URLSearchParams({personas:$("#personas").value.trim(),engine:$("#engine").value.trim(),stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value.trim()});
+  const q=new URLSearchParams({personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value});
   ws=new WebSocket(`ws://${location.host}/ws?`+q.toString());
   ws.onmessage=e=>handle(JSON.parse(e.data));
   ws.onclose=()=>log("out","— disconnected —");

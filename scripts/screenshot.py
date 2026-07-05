@@ -29,8 +29,8 @@ def main():
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1280, "height": 760})
         page.goto(args.url, wait_until="networkidle")
-        # Configure a lively table and start it.
-        page.fill("#personas", "tag,lag,maniac,fish,gto")
+        # Default personas are preselected; just start it.
+        page.wait_for_selector("#pgrid .pcard.sel")
         page.fill("#delay", "0")
         page.click("#go")
         # Wait until a few actions have streamed so cards, pot, and log are populated.

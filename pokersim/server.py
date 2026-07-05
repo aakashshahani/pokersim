@@ -28,7 +28,7 @@ from .agents import EquitySeat, LLMSeat
 from .agents.llm import LLMClient, LLMConfig, PROVIDERS
 from .commentary import LLMCommentator, TemplateCommentator
 from .memory import TableMemory
-from .personas import PERSONAS, get
+from .personas import PERSONAS, blurb, get
 from .stream import play_hand_streaming
 
 app = FastAPI(title="pokersim")
@@ -42,7 +42,20 @@ def index() -> FileResponse:
 
 @app.get("/personas")
 def personas() -> dict:
-    return {k: p.name for k, p in PERSONAS.items()}
+    return {k: {"name": p.name, "blurb": blurb(k)} for k, p in PERSONAS.items()}
+
+
+@app.get("/health")
+def health() -> dict:
+    """Report whether a local Ollama server is reachable and which models it has."""
+    import json
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1.5) as r:
+            data = json.loads(r.read())
+        return {"ollama": True, "models": [m["name"] for m in data.get("models", [])]}
+    except Exception:
+        return {"ollama": False, "models": []}
 
 
 def _build_seats(persona_keys, engine, memory):
