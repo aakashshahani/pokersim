@@ -36,8 +36,11 @@ def baselines():
 
 
 def _pace(provider):
-    # Stay under free-tier per-minute limits so calls succeed instead of falling back.
-    return {"groq": 3.5, "openrouter": 2.0, "together": 2.0}.get(provider, 0.0)
+    # Stay under free-tier TOKENS-per-minute limits (not just requests) so calls succeed
+    # instead of getting 429'd into fallback actions. ~5s keeps ~500-token prompts under
+    # Groq's ~12k TPM. Slower, but the data is clean (watch the legal% column: it must be
+    # ~100%, an 8% there means rate limits corrupted the run).
+    return {"groq": 5.0, "openrouter": 3.0, "together": 3.0}.get(provider, 0.0)
 
 
 def run_config(model_spec, persona_key, hands, seed):
@@ -54,10 +57,21 @@ def run_config(model_spec, persona_key, hands, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hands", type=int, default=12)
+    ap.add_argument("--hands", type=int, default=30)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--out", default="docs/experiment_results.txt",
+                    help="results are appended here as each config finishes")
     args = ap.parse_args()
-    pr = lambda *a: print(*a, flush=True)   # flush so progress is visible live
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fh = out.open("a", encoding="utf-8")
+
+    def pr(*a):  # print to console AND append to the results file, flushing both
+        line = " ".join(str(x) for x in a)
+        print(line, flush=True)
+        fh.write(line + "\n")
+        fh.flush()
 
     pr(f"# Fixed eq baselines, {args.hands} base hands x3 (variance-reduced), temp 0.3, paced\n")
 
@@ -70,13 +84,14 @@ def main():
     pr("\n## Experiment 2 - which PERSONA wins most (fixed model = 70b, vs the eq field)")
     pr(f"{'persona':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
     rows = []
-    for key in ["nit", "gto", "maniac"]:   # tight / balanced / loose extremes
+    for key in ["nit", "tag", "gto", "lag", "maniac"]:   # tight -> loose spread
         bb, ci, legal, n = run_config(BASE_MODEL, key, args.hands, args.seed)
         rows.append((key, bb, ci, legal))
         pr(f"{get(key).name + ' [' + key + ']':<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}")
     rows.sort(key=lambda r: r[1], reverse=True)
     pr(f"\nBest persona (for this model, vs this field): {get(rows[0][0]).name} "
        f"at {rows[0][1]:+.1f} bb/100")
+    fh.close()
 
 
 if __name__ == "__main__":
