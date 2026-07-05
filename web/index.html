@@ -105,6 +105,15 @@ button{font-family:inherit; cursor:pointer}
 /* confetti */
 .confetti{position:absolute;top:-14px;width:8px;height:13px;border-radius:2px;z-index:35;pointer-events:none;animation:fall 1.5s ease-in forwards}
 @keyframes fall{to{transform:translate(var(--x),105vh) rotate(600deg);opacity:.15}}
+/* your-turn controls (human play) */
+#turn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:25;display:none;
+  align-items:center;gap:10px;background:linear-gradient(180deg,#1a2432,#111823);border:1px solid var(--gold);
+  border-radius:14px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.65)}
+#turn.show{display:flex;animation:fadeUp .25s}
+#turn .adv{font-size:12px;color:var(--gold);max-width:240px;line-height:1.3}
+#turn button{padding:9px 16px;border-radius:9px;border:0;font-weight:800;font-size:13px;cursor:pointer}
+#turn .bfold{background:#6b7683;color:#fff}#turn .bcall{background:var(--blue);color:#fff}#turn .braise{background:var(--orange);color:#111}
+#turn input{width:74px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:8px;font-size:13px}
 
 /* ---- side panel ---- */
 #setup{padding:14px 14px 12px; border-bottom:1px solid var(--line)}
@@ -174,6 +183,13 @@ button{font-family:inherit; cursor:pointer}
       <div id="seats"></div>
       <div id="bets"></div>
       <div id="overlay"><div class="big" id="ovBig"></div><div class="sub" id="ovSub"></div></div>
+      <div id="turn">
+        <div class="adv" id="turnAdv"></div>
+        <button class="bfold" id="bFold">Fold</button>
+        <button class="bcall" id="bCall">Check</button>
+        <input id="raiseAmt" type="number"/>
+        <button class="braise" id="bRaise">Raise</button>
+      </div>
     </div>
 
     <div id="side">
@@ -196,6 +212,7 @@ button{font-family:inherit; cursor:pointer}
           <div class="fld"><label>Reveal cards</label><select id="reveal"><option value="1">Broadcast (show cards)</option><option value="0">Hidden</option></select></div>
           <div class="fld"><label>Commentary</label><select id="commentary"></select></div>
         </div>
+        <label class="chk"><input type="checkbox" id="human"/> I play a seat (you vs the AI, with a coach)</label>
         <label class="chk"><input type="checkbox" id="sound" checked/> Sound effects</label>
         <label class="chk"><input type="checkbox" id="audio"/> Speak commentary aloud</label>
         <button id="go">Start table</button>
@@ -429,6 +446,17 @@ function handle(ev){
       const u=new SpeechSynthesisUtterance(ev.lines.join(". ")); u.rate=1.05; speechSynthesis.speak(u);
     }
   }
+  else if(ev.type==="your_turn"){
+    const t=$("#turn");
+    $("#turnAdv").textContent="Coach: "+ev.advice;
+    $("#bFold").style.display=ev.can_fold?"":"none";
+    $("#bCall").textContent=ev.to_call>0?("Call "+ev.to_call):"Check";
+    $("#bCall").style.display=ev.can_check_call?"":"none";
+    const rw=$("#raiseAmt"), br=$("#bRaise");
+    if(ev.can_raise){ rw.style.display=""; br.style.display=""; rw.min=ev.min_raise; rw.max=ev.max_raise; rw.value=ev.min_raise; br.textContent="Raise to"; }
+    else { rw.style.display="none"; br.style.display="none"; }
+    t.classList.add("show"); SFX.check();
+  }
   else if(ev.type==="session_end"){
     const win=ev.standings[0];
     $("#ovBig").textContent="🏆 "+win[0]; $("#ovSub").textContent=`wins the table in ${ev.hands} hands with ${win[1].toLocaleString()} chips`;
@@ -474,11 +502,15 @@ async function init(){
 init();
 
 $("#reopen").onclick=()=>$("#side").classList.remove("playing");
+function sendAction(a,amt){ if(ws&&ws.readyState===1) ws.send(JSON.stringify({action:a,amount:amt})); $("#turn").classList.remove("show"); }
+$("#bFold").onclick=()=>sendAction("fold");
+$("#bCall").onclick=()=>sendAction("check_call");
+$("#bRaise").onclick=()=>sendAction("raise",parseInt($("#raiseAmt").value)||0);
 $("#go").onclick=()=>{
   const personas=selectedPersonas(); if(personas.length<2){return;}
-  if(ws)ws.close(); feed.innerHTML=""; $("#overlay").classList.remove("show"); SFX.resume();
+  if(ws)ws.close(); feed.innerHTML=""; $("#overlay").classList.remove("show"); $("#turn").classList.remove("show"); SFX.resume();
   $("#side").classList.add("playing");   // collapse setup so the live feed is fully visible
-  const q=new URLSearchParams({personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value});
+  const q=new URLSearchParams({personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value,human:$("#human").checked?"1":"0"});
   ws=new WebSocket(`ws://${location.host}/ws?`+q.toString());
   ws.onmessage=e=>handle(JSON.parse(e.data));
   ws.onclose=()=>log("out","— disconnected —");

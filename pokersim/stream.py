@@ -33,12 +33,14 @@ def play_hand_streaming(
     hand_number: int = 0,
     reveal: bool = True,
     delay: float = 0.0,
+    hero: str | None = None,
 ) -> HandResult:
     hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
 
     players = []
     for i, s in enumerate(seats):
-        cards = _short(hand, i) if reveal else []
+        # Broadcast reveals everyone; otherwise only the hero (a human) sees their own cards.
+        cards = _short(hand, i) if (reveal or (hero and s.name == hero)) else []
         players.append({"seat": i, "name": s.name, "stack": hand.state.stacks[i], "cards": cards})
     emit({"type": "hand_start", "hand": hand_number, "players": players,
           "button": hand._button_index(), "blinds": list(blinds), "pot": hand.pot})

@@ -15,22 +15,25 @@ from __future__ import annotations
 
 import asyncio
 import os
+import queue
 import random
 import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-import time
-
 from .agents import EquitySeat, LLMSeat, ToolCallingSeat
 from .agents.llm import LLMClient, LLMConfig, PROVIDERS
 from .chat import TableChat
+from .coach import TemplateCoach
 from .commentary import LLMCommentator, TemplateCommentator
 from .memory import TableMemory
 from .personas import PERSONAS, blurb, get, looseness
+from .seats import HumanSeat
 from .stream import play_hand_streaming
+from .types import Action, ActionType
 
 app = FastAPI(title="pokersim")
 _WEB = Path(__file__).resolve().parent.parent / "web"
@@ -116,15 +119,60 @@ def _build_commentator(spec: str):
     return LLMCommentator(LLMClient(cfg), persona="You love a big bluff and a cooler.")
 
 
-def _run_session(cfg: dict, emit, stop) -> None:
+def _human_input(emit, human_actions, coach, stop):
+    """A HumanSeat input_fn for the web: emit a your-turn event with coach advice, then
+    block (in the worker thread) until the browser sends back an action."""
+    def input_fn(view):
+        advice = coach.advise(view)
+        L = view.legal
+        emit({"type": "your_turn", "name": view.seat_name, "hole": list(view.hole_cards),
+              "to_call": L.to_call, "can_fold": L.can_fold, "can_check_call": L.can_check_call,
+              "can_raise": L.can_raise, "min_raise": L.min_raise_to, "max_raise": L.max_raise_to,
+              "advice": advice.rationale, "recommended": advice.recommended.type.value})
+        while not stop.is_set():
+            try:
+                msg = human_actions.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            act = _parse_human_action(msg, L)
+            if act is not None:
+                return act
+        return Action(ActionType.CHECK_CALL) if L.can_check_call else Action(ActionType.FOLD)
+    return input_fn
+
+
+def _parse_human_action(msg: dict, legal):
+    a = str(msg.get("action", "")).lower()
+    if a == "fold" and legal.can_fold:
+        return Action(ActionType.FOLD)
+    if a == "check_call" and legal.can_check_call:
+        return Action(ActionType.CHECK_CALL)
+    if a == "raise" and legal.can_raise:
+        try:
+            amt = int(msg.get("amount", legal.min_raise_to))
+        except (TypeError, ValueError):
+            amt = legal.min_raise_to
+        return Action(ActionType.RAISE, max(legal.min_raise_to, min(legal.max_raise_to, amt)))
+    return None
+
+
+def _run_session(cfg: dict, emit, stop, human_actions=None) -> None:
     """Play a persistent-stack session, emitting events. Runs in a worker thread."""
     keys = cfg["personas"]
-    memory = TableMemory(names=[get(k).name for k in keys])
+    human = cfg.get("human") and human_actions is not None
+    ai_names = [get(k).name for k in keys]
+    memory = TableMemory(names=(["You"] if human else []) + ai_names)
     chat = TableChat()
     seats = _build_seats(keys, cfg["engine"], memory, chat)
+    if human:
+        seats = [HumanSeat("You", input_fn=_human_input(emit, human_actions,
+                                                        TemplateCoach(iters=400), stop))] + seats
     caster = _build_commentator(cfg["commentary"])
     stacks = {s.name: cfg["stack"] for s in seats}
     blinds = (1, 2)
+    # When a human plays, hide opponents' cards (they only see their own).
+    reveal = False if human else cfg["reveal"]
+    hero = "You" if human else None
 
     hand_no = 0
     while (sum(v > 0 for v in stacks.values()) >= 2 and hand_no < cfg["max_hands"]
@@ -136,7 +184,7 @@ def _run_session(cfg: dict, emit, stop) -> None:
         result = play_hand_streaming(
             lineup, lineup_stacks, blinds, emit,
             seed=cfg["seed"] + hand_no, memory=memory, hand_number=hand_no,
-            reveal=cfg["reveal"], delay=cfg["delay"],
+            reveal=reveal, delay=cfg["delay"], hero=hero,
         )
         for s, fin in zip(lineup, result.final_stacks):
             stacks[s.name] = fin
@@ -166,25 +214,37 @@ async def ws(sock: WebSocket) -> None:
         "max_hands": int(q.get("max_hands", 60)),
         "commentary": q.get("commentary", "template"),
         "hand_pause": float(q.get("hand_pause", 1.6)),
+        "human": q.get("human", "0") == "1",
     }
 
     loop = asyncio.get_event_loop()
-    queue: asyncio.Queue = asyncio.Queue()
-    stop = threading.Event()  # tells the game thread to quit when the browser leaves
+    outgoing: asyncio.Queue = asyncio.Queue()
+    human_actions: queue.Queue = queue.Queue()   # thread-safe; browser -> game thread
+    stop = threading.Event()                      # tells the game thread to quit
 
     def emit(event: dict) -> None:
-        loop.call_soon_threadsafe(queue.put_nowait, event)
+        loop.call_soon_threadsafe(outgoing.put_nowait, event)
 
-    threading.Thread(target=_run_session, args=(cfg, emit, stop), daemon=True).start()
+    threading.Thread(target=_run_session, args=(cfg, emit, stop, human_actions),
+                     daemon=True).start()
 
+    async def receive_human_actions():
+        # If a human is playing, forward their action clicks to the game thread.
+        try:
+            while True:
+                human_actions.put(await sock.receive_json())
+        except Exception:
+            pass
+
+    recv_task = asyncio.create_task(receive_human_actions())
     try:
         while True:
-            event = await queue.get()
+            event = await outgoing.get()
             if event.get("type") == "__done__":
                 break
             await sock.send_json(event)
     except WebSocketDisconnect:
         pass
     finally:
-        # Browser closed or session ended: stop the game so it stops calling the model.
-        stop.set()
+        stop.set()          # browser closed or session ended: stop the game thread
+        recv_task.cancel()
