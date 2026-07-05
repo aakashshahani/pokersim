@@ -45,3 +45,13 @@ def test_first_price_rewards_shading_not_truth():
 def test_run_is_reproducible():
     b = [LinearBidder("a", 0.8), LinearBidder("b", 0.6)]
     assert run_auction(b, 500, seed=7) == run_auction(b, 500, seed=7)
+
+
+def test_adaptive_bidder_learns_to_shade_in_first_price():
+    # It starts truthful (0.98, which nets ~0 in a first-price auction) and, with only its
+    # own profit as feedback, should learn to shade meaningfully below truthful.
+    from pokersim.envs.auction import AdaptiveBidder
+    learner = AdaptiveBidder("learner", shade=0.98, step=0.04, window=250)
+    field = [learner, LinearBidder("rival1", 0.7), LinearBidder("rival2", 0.6)]
+    run_auction(field, 12000, mechanism="first", seed=3)
+    assert learner.shade < 0.9   # it discovered shading pays, without any theory told to it

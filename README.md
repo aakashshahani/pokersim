@@ -147,6 +147,10 @@ pip install -e ".[web]"           # FastAPI + uvicorn
 python scripts/serve.py           # then open http://localhost:8000
 ```
 
+Tick **"I play a seat"** in the browser to sit down against the AI yourself, opponents'
+cards stay hidden, a coach tells you your equity and the profitable play, and you click
+Fold / Call / Raise (the game streams over a bidirectional WebSocket).
+
 ## Findings
 
 **Which poker strategy dominates?** An Elo ladder over 1,200 hands of the equity bots
@@ -181,7 +185,9 @@ first-price auction:   shaders win; the truthful bidder nets exactly 0.00.
 ```
 
 That is the point of the project: the same agent + evaluation tools measure strategy
-correctly in a completely different game.
+correctly in a completely different game. There is also a **learning bidder** that starts
+truthful and, with only its own profit as feedback, hill-climbs its way down to a shading
+strategy near the equilibrium, no theory told to it.
 
 **On comparing frontier LLMs:** deliberately out of scope. Benchmarking GPT/Claude/Gemini
 needs tens of thousands of hands per matchup, which costs money on paid APIs and is

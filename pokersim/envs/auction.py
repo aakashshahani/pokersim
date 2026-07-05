@@ -53,6 +53,43 @@ class EquilibriumBidder(Bidder):
         return value * (n_rivals / (n_rivals + 1))
 
 
+class AdaptiveBidder(Bidder):
+    """A learning bidder: it has no idea what shade is best and discovers it by hill-
+    climbing on its own profit. Every `window` rounds it compares its recent average
+    payoff to its best-so-far; if the last move helped it keeps going that way, if it hurt
+    it reverses. Given a first-price auction it drifts down from truthful toward a shading
+    strategy on its own, no theory hard-coded, just feedback.
+    """
+
+    def __init__(self, name: str, shade: float = 0.98, step: float = 0.04,
+                 window: int = 300) -> None:
+        super().__init__(name)
+        self.shade = shade
+        self.step = step
+        self.window = window
+        self._n = 0
+        self._sum = 0.0
+        self._best: float | None = None
+        self._dir = -1   # start by trying to shade down
+
+    def bid(self, value: float, n_rivals: int) -> float:
+        return value * self.shade
+
+    def observe(self, payoff: float) -> None:
+        """Feedback after a round; run_auction calls this automatically."""
+        self._n += 1
+        self._sum += payoff
+        if self._n >= self.window:
+            avg = self._sum / self._n
+            if self._best is None or avg >= self._best - 1e-9:
+                self._best = max(self._best or avg, avg)   # last move helped: keep going
+            else:
+                self._dir *= -1                            # it hurt: turn around
+            self.shade = min(0.99, max(0.2, self.shade + self._dir * self.step))
+            self._n = 0
+            self._sum = 0.0
+
+
 def resolve(values: list[float], bids: list[float], mechanism: str) -> list[float]:
     """Payoff per bidder for one round. Winner (highest bid) gets value - price; the
     price is its own bid (first-price) or the second-highest bid (second-price)."""
@@ -85,6 +122,9 @@ def run_auction(
     for _ in range(rounds):
         values = [rng.uniform(0, value_max) for _ in bidders]
         bids = [b.bid(values[i], n - 1) for i, b in enumerate(bidders)]
-        for i, pay in enumerate(resolve(values, bids, mechanism)):
+        payoffs = resolve(values, bids, mechanism)
+        for i, pay in enumerate(payoffs):
             profit[bidders[i].name] += pay
+            if hasattr(bidders[i], "observe"):   # let learning bidders adapt
+                bidders[i].observe(pay)
     return profit

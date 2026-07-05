@@ -7,6 +7,7 @@ per-round profit, seeded reproducible runs) score them. Poker is the first envir
 platform generalizes past cards.
 """
 
-from .auction import Bidder, LinearBidder, resolve, run_auction
+from .auction import AdaptiveBidder, Bidder, EquilibriumBidder, LinearBidder, resolve, run_auction
 
-__all__ = ["Bidder", "LinearBidder", "resolve", "run_auction"]
+__all__ = ["Bidder", "LinearBidder", "EquilibriumBidder", "AdaptiveBidder",
+           "resolve", "run_auction"]
