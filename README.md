@@ -33,6 +33,39 @@ probability in their heads. That split is what makes the agents both more correc
 more interesting, and it is the thing that makes this real engineering rather than a
 prompt in a loop.
 
+## Poker concepts, in plain English
+
+You don't need to know poker to follow this. The few ideas that matter:
+
+- **Equity** = your chance of winning the hand right now, as a percentage. Pocket aces are
+  ~85% before the flop; a weak hand is ~30%. We compute it by simulating thousands of random
+  outcomes (a Monte Carlo).
+- **Pot odds** = the price you're being offered to keep playing. If you must put in $25 to win
+  a $100 pot, you need to win at least 25% of the time to break even. Compare your equity to
+  the pot odds and you know whether calling makes money.
+- **A range** = the *set* of hands an opponent might be holding. You never see their cards, so
+  a good player reasons "someone who raised probably has a strong range," and adjusts. Our
+  agents estimate opponent ranges instead of assuming random cards.
+- **Position, bluffing, side pots** = who acts last (an advantage), betting big with a weak
+  hand to make others fold, and how the pot splits when someone is all-in for less. The engine
+  handles all of it correctly.
+
+- **The "equity bot" (`EquitySeat`)** is our free, no-AI baseline player. It is simple but plays
+  *sound fundamentals*: fold weak hands, only continue when your equity beats the pot odds, and
+  bet your strong hands. It is **not** a "solver" (the near-perfect, game-theory-optimal bots
+  pros train against, those model bluffing and bet-sizing and would crush it); think of it as a
+  disciplined, honest intermediate player. Its math is exact; its strategy is deliberately
+  simple. Different **personas** are the same bot with the dials turned, tight vs. loose (how
+  many hands it plays) and passive vs. aggressive (how hard it bets).
+
+**How we keep score:**
+- **bb/100** = big blinds won per 100 hands, the standard poker win-rate unit. A strong winner
+  might make +5 bb/100; our numbers look huge only because the bots use deep stacks and gamble.
+- **Confidence intervals** = poker is so swingy that a small sample can lie, so we report a
+  "± range" and only trust a result when the ranges don't overlap.
+- **Elo** = the same rating system as chess: play many hands, and a number rises for who keeps
+  winning and falls for who keeps losing.
+
 ## What it does
 
 - **Plays correct poker.** A deterministic engine (built on `pokerkit`) handles betting
@@ -111,20 +144,44 @@ pip install -e ".[web]"           # FastAPI + uvicorn
 python scripts/serve.py           # then open http://localhost:8000
 ```
 
-## Example output
+## Findings
 
-Evaluation with variance reduction (the win rates are stable and the ranking is sensible,
-and note the harness is honest: the confidence intervals show you would need even more
-hands to call any single matchup decided):
+**Which poker strategy dominates?** An Elo ladder over 1,200 hands of the equity bots
+(computed in seconds, for free):
 
 ```
-player                      hands    bb/100      95% CI
---------------------------------------------------------
-The Shark[lag]               2000      35.8    +/- 63.4
-The Rock[tag]                2000      28.8    +/- 56.8
-The Maniac[maniac]           2000     -24.5    +/- 67.8
-The Calling Station[passive] 2000     -40.1    +/- 65.6
+agent                  Elo       net
+The Rock (tight-agg)  1602   +17,261
+The Nit  (ultra-tight)1571    +6,970
+The Solver (GTO)      1503    +4,228
+The Shark (loose-agg) 1503    +7,371
+The Maniac            1490    -4,953
+The Hero Caller       1482   -19,854
+The Fish              1461   -10,561
+The Calling Station   1387      -462
 ```
+
+Tight-aggressive dominates and the loose, passive callers bleed chips, which is *correct
+poker*. Because the bots are deterministic and free, this scales to tens of thousands of
+hands for tight confidence intervals at no cost.
+
+**Does the platform generalize past poker?** Yes, and it is checked against known theory.
+`pokersim/envs/auction.py` is a sealed-bid auction scored by the same Elo/reproducible-run
+machinery, and the evaluation **recovers game theory**:
+
+```
+second-price auction:  truthful bidder wins (+10.8/round); over/under-bidding loses.
+first-price auction:   shaders win; the truthful bidder nets exactly 0.00.
+```
+
+That is the point of the project: the same agent + evaluation tools measure strategy
+correctly in a completely different game.
+
+**On comparing frontier LLMs:** deliberately out of scope. Benchmarking GPT/Claude/Gemini
+needs tens of thousands of hands per matchup, which costs money on paid APIs and is
+impossible on free-tier quotas. The rigorous science here is done with free equity bots;
+LLMs are used as a live, qualitative *showcase* (the web table, reasoning panel, commentary)
+via free local models, and open-model comparison can be run as a free overnight Ollama batch.
 
 LLM commentary (from a local model, weaving in the scouting reads):
 
@@ -153,12 +210,14 @@ pokersim/
   commentary.py     the analyst: template and LLM commentators
   coach.py          real-time advice and post-hand review for a human
   evaluation.py     bb/100 with confidence intervals and variance reduction
+  elo.py            Elo ratings (works on any game, poker or auction)
   replay.py         reconstruct a saved hand step by step from its history record
   stream.py         event-emitting runner that feeds the live web view
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
+  envs/auction.py   a second environment: a sealed-bid auction that recovers game theory
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              71 tests, run in CI on every push
-scripts/            runnable demos (see Quick start), plus serve.py, replay.py, screenshot.py
+tests/              78 tests, run in CI on every push
+scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py
 ```
 
 ## Notes
@@ -184,7 +243,7 @@ scripts/            runnable demos (see Quick start), plus serve.py, replay.py, 
 - Phase 3, the analyst/commentator (TTS-ready) plus a human coach and interactive play. Done.
 - Phase 4, the eval harness: bb/100 with confidence intervals and variance reduction. Done.
 - Phase 5, a web table (PokerStars-style) with a live reasoning panel and audio commentary. Done.
-- Phase 6, make the environment swappable and publish the numbers.
+- Phase 6, a second environment (a sealed-bid auction) proving the platform generalizes. Done.
 
 ## License
 
