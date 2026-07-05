@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pillow>=10"]  # pillow only for scripts/make_gif.py
+dev = ["pytest>=8", "pytest-cov>=5", "pillow>=10"]  # pillow for scripts/make_gif.py
 web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]  # the live web table (pokersim/server.py)
 
 [tool.pytest.ini_options]

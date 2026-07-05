@@ -101,13 +101,18 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
    TableMemory (reads)  TableChat (banter)  HandHistory (JSONL)  Commentator  Coach
 ```
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design and an honest account of what
+was built here versus what stands on `pokerkit`/`treys`/`LangGraph`. There are two LLM
+agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct) agent**
+(`react.py`) that *decides which tools to call* and chains them before acting.
+
 ## Quick start
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 71 tests
+pytest -q                         # 86 tests, 88% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -217,7 +222,7 @@ pokersim/
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
   envs/auction.py   a second environment: a sealed-bid auction that recovers game theory
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              78 tests, run in CI on every push
+tests/              86 tests (88% coverage), run in CI on every push
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py
 ```
 
