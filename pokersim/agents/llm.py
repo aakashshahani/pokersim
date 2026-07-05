@@ -39,6 +39,15 @@ class LLMError(RuntimeError):
     pass
 
 
+# Global pacing so all seats sharing a provider stay under its rate limit. Free hosted
+# tiers cap tokens-per-minute; firing as fast as possible just triggers 429s. Pacing to a
+# minimum gap between calls keeps the data clean (no rate-limit fallbacks).
+import threading  # noqa: E402
+
+_PACE_LOCK = threading.Lock()
+_LAST_CALL: dict[str, float] = {}
+
+
 @dataclass
 class LLMConfig:
     model: str
@@ -46,6 +55,7 @@ class LLMConfig:
     api_key: str | None = None       # not needed for local Ollama
     temperature: float = 0.7
     timeout: float = 60.0
+    min_interval: float = 0.0        # seconds between calls to this provider (rate limiting)
 
     @classmethod
     def for_provider(cls, provider: str, model: str, *, api_key_env: str | None = None, **kw):
@@ -78,6 +88,13 @@ class LLMClient:
         if json_mode:
             # Honored by OpenAI/Groq/Ollama; harmlessly ignored elsewhere.
             payload["response_format"] = {"type": "json_object"}
+
+        if self.config.min_interval > 0:
+            with _PACE_LOCK:
+                gap = self.config.min_interval - (time.time() - _LAST_CALL.get(self.config.base_url, 0.0))
+                if gap > 0:
+                    time.sleep(gap)
+                _LAST_CALL[self.config.base_url] = time.time()
 
         req = urllib.request.Request(
             f"{self.config.base_url.rstrip('/')}/chat/completions",
