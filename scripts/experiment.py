@@ -54,13 +54,13 @@ def main():
 
     print(f"# Fixed eq baselines, {args.hands} base hands x3 (variance-reduced), temp 0.3\n")
 
-    print("## Experiment 1 — which MODEL is best (neutral gto strategy vs the eq field)")
+    print("## Experiment 1 - which MODEL is best (neutral gto strategy vs the eq field)")
     print(f"{'model':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
     for spec in [BASE_MODEL, "groq:llama-3.1-8b-instant"]:
         bb, ci, legal, n = run_config(spec, "gto", args.hands, args.seed)
         print(f"{spec:<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}   ({n} hands)")
 
-    print("\n## Experiment 2 — which PERSONA wins most (fixed model = 70b, vs the eq field)")
+    print("\n## Experiment 2 - which PERSONA wins most (fixed model = 70b, vs the eq field)")
     print(f"{'persona':<34}{'bb/100':>9}{'  95% CI':>11}{'  legal%':>9}")
     rows = []
     for key in ["nit", "tag", "gto", "lag", "maniac"]:
