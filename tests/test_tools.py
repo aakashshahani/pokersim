@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from pokersim.tools import (
     exact_equities,
     monte_carlo_equity,
@@ -71,3 +73,17 @@ def test_made_flush_is_near_certain():
 
 def test_uncontested_pot_is_full_equity():
     assert monte_carlo_equity(("2c", "7d"), (), n_opponents=0) == 1.0
+
+
+def test_multiway_chop_splits_the_pot_by_player_count():
+    """A board royal flush chops four ways: the hero's share is 1/4, not the
+    "tie = half a win" 1/2 that overstated multiway equity."""
+    import random
+
+    from pokersim.tools.equity import monte_carlo_equity, range_equity
+
+    board = ["Ah", "Kh", "Qh", "Jh", "Th"]
+    assert monte_carlo_equity(["2c", "3d"], board, n_opponents=3, iters=50,
+                              rng=random.Random(0)) == pytest.approx(0.25)
+    assert range_equity(["2c", "3d"], board, [0.5, 0.5], iters=50,
+                        rng=random.Random(0)) == pytest.approx(1 / 3)

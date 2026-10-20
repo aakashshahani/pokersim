@@ -1,8 +1,8 @@
 """Monte Carlo hand equity.
 
-Given the hero's hole cards and the current board, estimate the probability of
-winning (ties counted as half) against N random opponent hands by simulating many
-random runouts. This is the number an LLM agent is bad at guessing and must ask for.
+Given the hero's hole cards and the current board, estimate the hero's expected
+share of the pot (a k-way tie earns 1/k) against N random opponent hands by
+simulating many random runouts. This is the number an LLM agent is bad at guessing and must ask for.
 
 Uses treys for fast hand evaluation. treys scores are "lower is better", so the best
 hand at showdown is the minimum score.
@@ -19,6 +19,18 @@ _SUITS = "shdc"
 _FULL_DECK = [r + s for r in _RANKS for s in _SUITS]
 _EVAL = Evaluator()
 _RVAL = {r: i for i, r in enumerate(_RANKS, start=2)}  # '2'->2 ... 'A'->14
+
+
+def _pot_share(hero_score: int, opp_scores: list[int]) -> float:
+    """Hero's share of the pot for one runout (treys: lower score is better).
+    A k-way split earns 1/k — counting every tie as half a win overstated
+    multiway equity (a three-way chop is a third of the pot, not half)."""
+    best_opp = min(opp_scores)
+    if hero_score < best_opp:
+        return 1.0
+    if hero_score > best_opp:
+        return 0.0
+    return 1.0 / (1 + sum(1 for s in opp_scores if s == hero_score))
 
 
 def _combo_score(a: str, b: str) -> float:
@@ -84,7 +96,8 @@ def range_equity(
         range_combos.append(combos or [ab for ab in _ALL_COMBOS
                                        if ab[0] not in known and ab[1] not in known])
 
-    wins = ties = played = 0
+    share = 0.0
+    played = 0
     randrange, sample = rng.randrange, rng.sample
     for _ in range(iters):
         used = set()
@@ -112,13 +125,9 @@ def range_equity(
             runout = []
         full = board_t + runout
         hero_score = _EVAL.evaluate(full, hero_t)
-        best_opp = min(_EVAL.evaluate(full, list(oi)) for oi in opp_ints)
         played += 1
-        if hero_score < best_opp:
-            wins += 1
-        elif hero_score == best_opp:
-            ties += 1
-    return (wins + ties * 0.5) / played if played else 0.0
+        share += _pot_share(hero_score, [_EVAL.evaluate(full, list(oi)) for oi in opp_ints])
+    return share / played if played else 0.0
 
 
 def exact_equities(
@@ -185,15 +194,11 @@ def monte_carlo_equity(
     need_board = 5 - len(board_cards)
     draw = n_opponents * 2 + need_board
 
-    wins = ties = 0
+    share = 0.0
     for _ in range(iters):
         sample = rng.sample(deck, draw)
         opp_hands = [sample[i * 2 : i * 2 + 2] for i in range(n_opponents)]
         full_board = board_cards + sample[n_opponents * 2 :]
         hero_score = _EVAL.evaluate(full_board, hero)
-        best_opp = min(_EVAL.evaluate(full_board, oh) for oh in opp_hands)
-        if hero_score < best_opp:
-            wins += 1
-        elif hero_score == best_opp:
-            ties += 1
-    return (wins + ties * 0.5) / iters
+        share += _pot_share(hero_score, [_EVAL.evaluate(full_board, oh) for oh in opp_hands])
+    return share / iters

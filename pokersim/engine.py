@@ -140,8 +140,9 @@ class PokerHand:
         )
 
     def _button_index(self) -> int:
-        # pokerkit always posts the small blind at seat 0 and the big blind at seat 1,
-        # so the button (dealer) is the last seat. In heads-up the button is the SB.
+        # pokerkit posts the blinds from seat 0 (SB) and seat 1 (BB) at a full table,
+        # so the button (dealer) is the last seat. Heads-up it reverses them: seat 1
+        # posts the small blind and is the button, which is again the last seat.
         n = len(self.state.stacks)
         return n - 1
 
