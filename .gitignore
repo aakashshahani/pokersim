@@ -6,3 +6,5 @@ __pycache__/
 *.egg-info/
 data/
 docs/experiment_results.txt
+.coverage
+htmlcov/
