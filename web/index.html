@@ -457,6 +457,7 @@ function handle(ev){
     else { rw.style.display="none"; br.style.display="none"; }
     t.classList.add("show"); SFX.check();
   }
+  else if(ev.type==="error"){ log("out","— "+ev.message+" —"); }
   else if(ev.type==="session_end"){
     const win=ev.standings[0];
     $("#ovBig").textContent="🏆 "+win[0]; $("#ovSub").textContent=`wins the table in ${ev.hands} hands with ${win[1].toLocaleString()} chips`;

@@ -52,3 +52,32 @@ def test_human_seat_gets_turn_prompts_and_accepts_actions():
                 break
     assert got_turn                          # the human was prompted to act
     assert "action" in types and "result" in types  # and the game progressed past it
+
+
+def test_bad_parameters_are_rejected_with_an_error_event():
+    c = TestClient(app)
+    for qs in ("personas=tag,nobody", "personas=tag,fish&stack=lots", "personas=tag"):
+        with c.websocket_connect(f"/ws?{qs}&engine=eq") as ws:
+            ev = ws.receive_json()
+            assert ev["type"] == "error", qs
+
+
+def test_numbers_are_clamped_not_trusted():
+    from pokersim.server import _parse_config
+
+    cfg = _parse_config({"personas": "tag,fish", "delay": "-5", "max_hands": "99999999",
+                         "stack": "0"})
+    assert cfg["delay"] == 0.0 and cfg["max_hands"] == 1000 and cfg["stack"] == 10
+
+
+def test_a_failing_session_ends_the_stream_instead_of_hanging(monkeypatch):
+    import pokersim.server as server
+
+    def boom(*a, **k):
+        raise RuntimeError("model server unreachable")
+
+    monkeypatch.setattr(server, "_play_session", boom)
+    c = TestClient(app)
+    with c.websocket_connect("/ws?personas=tag,fish&engine=eq") as ws:
+        ev = ws.receive_json()
+        assert ev["type"] == "error" and "unreachable" in ev["message"]

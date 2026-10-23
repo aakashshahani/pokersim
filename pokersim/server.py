@@ -157,7 +157,19 @@ def _parse_human_action(msg: dict, legal):
 
 
 def _run_session(cfg: dict, emit, stop, human_actions=None) -> None:
-    """Play a persistent-stack session, emitting events. Runs in a worker thread."""
+    """Play a session in a worker thread. Always ends the stream: if the game
+    fails (an LLM seat's network error, a bad engine spec, …) the browser gets an
+    ``error`` event instead of a socket that waits forever for ``__done__``."""
+    try:
+        _play_session(cfg, emit, stop, human_actions)
+    except Exception as exc:  # noqa: BLE001 — report any failure to the client
+        emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+    finally:
+        emit({"type": "__done__"})
+
+
+def _play_session(cfg: dict, emit, stop, human_actions=None) -> None:
+    """Play a persistent-stack session, emitting events."""
     keys = cfg["personas"]
     human = cfg.get("human") and human_actions is not None
     ai_names = [get(k).name for k in keys]
@@ -197,27 +209,60 @@ def _run_session(cfg: dict, emit, stop, human_actions=None) -> None:
 
     standings = sorted(stacks.items(), key=lambda kv: kv[1], reverse=True)
     emit({"type": "session_end", "standings": standings, "hands": hand_no})
-    emit({"type": "__done__"})
+
+
+_MAX_SEATS = 9  # pokerkit's full ring
+
+
+def _bounded(q, key: str, default, cast, lo, hi):
+    """`cast(q[key])` clamped to [lo, hi]; ValueError with a readable message."""
+    raw = q.get(key)
+    if raw in (None, ""):
+        return default
+    try:
+        value = cast(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{key} must be a number, got {raw!r}") from None
+    return max(lo, min(hi, value))
+
+
+def _parse_config(q) -> dict:
+    """Validate the socket's query parameters. Unknown personas or garbage
+    numbers are rejected up front, and every number is clamped, so a URL can't
+    start an unbounded session or crash the game thread (a negative delay used
+    to reach time.sleep)."""
+    personas = [k.strip() for k in (q.get("personas") or "tag,lag,maniac,fish").split(",") if k.strip()]
+    unknown = [k for k in personas if k not in PERSONAS]
+    if unknown:
+        raise ValueError(f"unknown personas: {', '.join(unknown)}")
+    human = q.get("human", "0") == "1"
+    if not (1 if human else 2) <= len(personas) <= _MAX_SEATS - (1 if human else 0):
+        raise ValueError(f"choose between 2 and {_MAX_SEATS} players")
+    return {
+        "personas": personas,
+        "engine": q.get("engine", "eq"),
+        "stack": _bounded(q, "stack", 300, int, 10, 100_000),
+        "delay": _bounded(q, "delay", 0.7, float, 0.0, 10.0),
+        "reveal": q.get("reveal", "1") != "0",
+        "seed": _bounded(q, "seed", 0, int, 0, 2**31 - 1),
+        "max_hands": _bounded(q, "max_hands", 60, int, 1, 1000),
+        "commentary": q.get("commentary", "template"),
+        "hand_pause": _bounded(q, "hand_pause", 1.6, float, 0.0, 10.0),
+        "human": human,
+    }
 
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket) -> None:
     await sock.accept()
-    q = sock.query_params
-    cfg = {
-        "personas": (q.get("personas") or "tag,lag,maniac,fish").split(","),
-        "engine": q.get("engine", "eq"),
-        "stack": int(q.get("stack", 300)),
-        "delay": float(q.get("delay", 0.7)),
-        "reveal": q.get("reveal", "1") != "0",
-        "seed": int(q.get("seed", 0)),
-        "max_hands": int(q.get("max_hands", 60)),
-        "commentary": q.get("commentary", "template"),
-        "hand_pause": float(q.get("hand_pause", 1.6)),
-        "human": q.get("human", "0") == "1",
-    }
+    try:
+        cfg = _parse_config(sock.query_params)
+    except ValueError as exc:
+        await sock.send_json({"type": "error", "message": str(exc)})
+        await sock.close(code=1008)  # policy violation: bad parameters
+        return
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     outgoing: asyncio.Queue = asyncio.Queue()
     human_actions: queue.Queue = queue.Queue()   # thread-safe; browser -> game thread
     stop = threading.Event()                      # tells the game thread to quit
