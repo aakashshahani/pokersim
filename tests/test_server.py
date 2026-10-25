@@ -1,4 +1,4 @@
-"""Web server smoke test. Skipped where FastAPI is not installed (e.g. CI)."""
+"""Web server tests. Skipped where FastAPI is not installed (CI installs it)."""
 
 from __future__ import annotations
 
