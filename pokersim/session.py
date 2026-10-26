@@ -70,9 +70,13 @@ class Session:
             self.memory.record_result(
                 {s.name: p for s, p in zip(table, result.payoffs)}, bb=self.blinds[1]
             )
-        for s in table:
-            if self.stacks[s.name] == 0 and s.name not in self.busted_order:
-                self.busted_order.append(s.name)
+        # Players busting on the same hand: whoever started it with fewer chips
+        # went out first (finishes lower), the standard tournament tie-break —
+        # not whatever order they happened to sit in.
+        start = {s.name: st for s, st in zip(table, table_stacks)}
+        fresh = [s.name for s in table
+                 if self.stacks[s.name] == 0 and s.name not in self.busted_order]
+        self.busted_order.extend(sorted(fresh, key=lambda n: start[n]))
 
         self.hand_count += 1
         return result

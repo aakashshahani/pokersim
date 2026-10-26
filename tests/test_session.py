@@ -61,3 +61,28 @@ def test_memory_persists_by_name_across_a_session():
         sng.play_hand(seed=sng.hand_count)
     # Reads accumulate against the player's identity, not their shifting seat.
     assert any(mem.stats[n].decisions > 0 for n in names)
+
+
+def test_same_hand_busts_rank_the_bigger_starting_stack_higher(monkeypatch):
+    import pokersim.session as session_mod
+    from pokersim.session import Session
+    from pokersim.types import HandResult
+
+    class _Seat:
+        def __init__(self, name):
+            self.name = name
+
+    # "big" sits first: ordering by seat would wrongly rank it below "short".
+    seats = [_Seat("big"), _Seat("short"), _Seat("winner")]
+    s = Session(seats=seats, starting_stack=100)
+    s.stacks = {"short": 20, "big": 80, "winner": 100}
+
+    def fake_hand(table, stacks, blinds, **kw):
+        finals = [0 if t.name != "winner" else sum(stacks) for t in table]
+        return HandResult(payoffs=[f - st for f, st in zip(finals, stacks)],
+                          final_stacks=finals, board=[], record=None)
+
+    monkeypatch.setattr(session_mod, "run_hand_graph", fake_hand)
+    s.play_hand()
+    places = {name: place for place, name, _ in s.standings()}
+    assert places == {"winner": 1, "big": 2, "short": 3}
