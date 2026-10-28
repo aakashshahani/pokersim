@@ -86,3 +86,17 @@ def test_same_hand_busts_rank_the_bigger_starting_stack_higher(monkeypatch):
     s.play_hand()
     places = {name: place for place, name, _ in s.standings()}
     assert places == {"winner": 1, "big": 2, "short": 3}
+
+
+def test_elo_is_order_independent_and_zero_sum():
+    from pokersim.elo import Elo
+
+    res = {"a": 50, "b": -20, "c": -30}
+    e1, e2 = Elo(["a", "b", "c"]), Elo(["a", "b", "c"])
+    e1.rating.update({"a": 1600.0, "b": 1450.0})
+    e2.rating.update({"a": 1600.0, "b": 1450.0})
+    e1.update_hand(res)
+    e2.update_hand(dict(reversed(list(res.items()))))
+    for n in res:
+        assert abs(e1.rating[n] - e2.rating[n]) < 1e-9
+    assert abs(sum(e1.rating.values()) - (1600 + 1450 + 1500)) < 1e-9

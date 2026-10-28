@@ -15,6 +15,7 @@ produces.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,15 +34,23 @@ class Elo:
             self.rating.setdefault(n, self.start)
 
     def update_hand(self, results: dict[str, int]) -> None:
-        """Update ratings from one hand's net chips per player (pairwise)."""
+        """Update ratings from one hand's net chips per player (pairwise).
+
+        Every pair is scored against the ratings from BEFORE the hand and the
+        changes are applied together, so the result doesn't depend on the order
+        players appear in ``results`` (updating in place let earlier pairs shift
+        the expectations used for later ones)."""
+        for n in results:
+            self.rating.setdefault(n, self.start)
+        before = dict(self.rating)
+        delta = dict.fromkeys(results, 0.0)
         names = list(results)
         for i in range(len(names)):
             for j in range(i + 1, len(names)):
                 a, b = names[i], names[j]
-                exp_a = 1.0 / (1.0 + 10 ** ((self.rating[b] - self.rating[a]) / 400.0))
+                exp_a = 1.0 / (1.0 + 10 ** ((before[b] - before[a]) / 400.0))
                 if self.margin_scale > 0:
                     # Smoothly reward the size of the win, not just who won.
-                    import math
                     score_a = 0.5 + 0.5 * math.tanh((results[a] - results[b]) / self.margin_scale)
                 elif results[a] > results[b]:
                     score_a = 1.0
@@ -49,8 +58,10 @@ class Elo:
                     score_a = 0.0
                 else:
                     score_a = 0.5
-                self.rating[a] += self.k * (score_a - exp_a)
-                self.rating[b] += self.k * ((1.0 - score_a) - (1.0 - exp_a))
+                delta[a] += self.k * (score_a - exp_a)
+                delta[b] -= self.k * (score_a - exp_a)
+        for n, d in delta.items():
+            self.rating[n] += d
         self.hands += 1
 
     def standings(self) -> list[tuple[str, float]]:
