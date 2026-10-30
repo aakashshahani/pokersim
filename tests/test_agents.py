@@ -81,3 +81,34 @@ def test_llm_reasoning_is_captured_for_the_panel():
     seat = LLMSeat("m", _FakeClient('{"action":"check_call","reasoning":"pot control"}'), iters=50)
     seat.decide(_view())
     assert "pot control" in seat.last_reasoning
+
+
+def test_llm_client_retries_timeouts_and_honors_retry_after(monkeypatch):
+    import io
+    import json as _json
+    import urllib.error
+
+    from pokersim.agents import llm
+
+    sleeps, calls = [], []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError("read timed out")
+        if len(calls) == 2:
+            raise urllib.error.HTTPError(req.full_url, 429, "slow down",
+                                         {"Retry-After": "7"}, io.BytesIO(b""))
+        return _Resp(_json.dumps({"choices": [{"message": {"content": None}}]}).encode())
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+    out = llm.LLMClient(llm.LLMConfig(model="m")).chat("s", "u")
+    assert out == "" and len(calls) == 3 and sleeps == [2.0, 7.0]

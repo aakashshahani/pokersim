@@ -114,22 +114,38 @@ class LLMClient:
         # Retry on rate limits / transient errors so a 429 doesn't turn into a fallback
         # action and quietly corrupt an evaluation.
         for attempt in range(4):
+            last = attempt == 3
             try:
                 with urllib.request.urlopen(req, timeout=self.config.timeout) as resp:
                     data = json.loads(resp.read().decode())
                 break
             except urllib.error.HTTPError as e:
-                if e.code in (429, 500, 502, 503) and attempt < 3:
-                    time.sleep(2.0 * (attempt + 1))
+                if e.code in (429, 500, 502, 503, 504) and not last:
+                    time.sleep(_retry_delay(e, attempt))
                     continue
                 raise LLMError(f"{self.config.base_url} returned HTTP {e.code}: "
                                f"{e.read().decode()[:200]}") from e
-            except urllib.error.URLError as e:
+            except (TimeoutError, OSError) as e:
+                # A slow model timing out mid-read is transient (and is not a
+                # URLError); a refused connection is not, so it fails fast.
+                reason = getattr(e, "reason", e)
+                if isinstance(reason, TimeoutError) and not last:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
                 raise LLMError(
                     f"could not reach {self.config.base_url} "
                     f"(is Ollama running / is the API key set?): {e}"
                 ) from e
         try:
-            return data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError) as e:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as e:
             raise LLMError(f"unexpected response shape: {data}") from e
+        return content or ""
+
+
+def _retry_delay(err: urllib.error.HTTPError, attempt: int) -> float:
+    """Back off as the provider asks (Retry-After seconds, capped), else 2s, 4s, 6s."""
+    try:
+        return min(30.0, max(0.0, float(err.headers.get("Retry-After", ""))))
+    except (TypeError, ValueError, AttributeError):
+        return 2.0 * (attempt + 1)
