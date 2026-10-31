@@ -79,3 +79,28 @@ class _CallableSeat(RandomSeat):
 
     def decide(self, view):
         return self._fn(view)
+
+
+def test_seed_alone_reproduces_the_deal_and_leaves_global_random_alone():
+    """PokerHand(seed=...) must fix the deck by itself — the web table's streaming
+    path never seeded `random`, so its recorded seeds didn't reproduce hands."""
+    import random
+
+    from pokersim.engine import PokerHand
+    from pokersim.types import Action, ActionType
+
+    def deal(seed):
+        h = PokerHand([100, 100, 100], (1, 2), seed=seed)
+        holes = [tuple(str(c) for c in h.state.hole_cards[i]) for i in range(3)]
+        while h.running:
+            h.apply(Action(ActionType.CHECK_CALL))
+        return holes, h.board()
+
+    random.seed(123)
+    before = random.getstate()
+    PokerHand([100, 100], (1, 2), seed=42)
+    assert random.getstate() == before          # seeding the deck leaves global random alone
+    first = deal(42)
+    random.seed(999)
+    assert deal(42) == first                    # same seed, same cards
+    assert deal(43) != first

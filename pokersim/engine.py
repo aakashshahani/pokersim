@@ -14,6 +14,9 @@ that the rules are correct.
 
 from __future__ import annotations
 
+import random
+import threading
+
 from pokerkit import Automation, NoLimitTexasHoldem
 
 from .types import Action, ActionType, LegalActions, SeatView
@@ -35,6 +38,11 @@ _AUTOMATIONS = (
 )
 
 _STREET_NAMES = ("preflop", "flop", "turn", "river")
+
+# pokerkit shuffles its deck from the global `random` module once, when the state is
+# created. Seeding happens under this lock (and the global state is restored after)
+# so concurrent hands — e.g. several web tables — can't disturb each other's decks.
+_SHUFFLE_LOCK = threading.Lock()
 
 
 def _card(card) -> str:
@@ -65,9 +73,22 @@ class PokerHand:
         # Public betting history for this hand, appended as each action is applied.
         self.action_log: list[dict] = []
 
-        # pokerkit's Deck shuffles via the `random` module; seeding is handled by
-        # the caller (see orchestrator) so whole tournaments are reproducible.
-        self.state = NoLimitTexasHoldem.create_state(
+        # pokerkit's deck is shuffled (via the `random` module) right here, at state
+        # creation; a `seed` makes the deal — hole cards and board — reproducible.
+        if seed is None:
+            self.state = self._create_state(starting_stacks, blinds)
+        else:
+            with _SHUFFLE_LOCK:
+                saved = random.getstate()
+                random.seed(seed)
+                try:
+                    self.state = self._create_state(starting_stacks, blinds)
+                finally:
+                    random.setstate(saved)
+
+    @staticmethod
+    def _create_state(starting_stacks: list[int], blinds: tuple[int, int]):
+        return NoLimitTexasHoldem.create_state(
             automations=_AUTOMATIONS,
             ante_trimming_status=True,
             raw_antes=0,
