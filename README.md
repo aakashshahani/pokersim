@@ -130,7 +130,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 88 tests, 88% coverage
+pytest -q                         # 96 tests, 90% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -246,7 +246,7 @@ pokersim/
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
   envs/auction.py   a second environment: a sealed-bid auction that recovers game theory
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              88 tests (88% coverage), run in CI on every push
+tests/              96 tests (90% coverage), run in CI on every push
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py
 ```
 
