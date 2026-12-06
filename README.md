@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/aakashshahani/pokersim/actions/workflows/ci.yml/badge.svg)](https://github.com/aakashshahani/pokersim/actions/workflows/ci.yml)
 
+**[Play it in your browser: pokersim-ai.vercel.app](https://pokersim-ai.vercel.app)**. The real Python engine runs on the page (compiled to WebAssembly with Pyodide): watch the bots play, or tick "I play a seat" and sit down against them with a coach. No server, no sign-up.
+
 A platform for building and rigorously evaluating populations of AI agents competing under
 hidden information. Poker is the first environment; a sealed-bid auction is the second.
 
@@ -19,8 +21,10 @@ hidden information. Poker is the first environment; a sealed-bid auction is the 
 - **A live web table you can play.** A streaming browser view with per-agent reasoning, chip
   animations, and spoken commentary, and you can take a seat against the AI with a coach in
   your ear (opponents' cards hidden).
-- **Free to run. 88% test coverage. CI green.** Local models cost nothing; no paid API
-  required, ever.
+- **Runs in your browser.** The same Python session loop the server uses runs on a static
+  site under Pyodide, so anyone can play from a link.
+- **Free to run. 107 tests, 91% coverage, CI on Python 3.11 and 3.12.** Local models cost
+  nothing; no paid API required, ever.
 
 ![the live web table](docs/table.gif)
 
@@ -130,7 +134,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 96 tests, 90% coverage
+pytest -q                         # 107 tests, 91% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -163,6 +167,13 @@ commentary via the Web Speech API):
 ```bash
 pip install -e ".[web]"           # FastAPI + uvicorn
 python scripts/serve.py           # then open http://localhost:8000
+```
+
+The same table also runs with no server at all, which is how the public site works:
+
+```bash
+python scripts/build_site.py               # writes site_dist/
+python -m http.server -d site_dist 8080    # open http://localhost:8080
 ```
 
 Tick **"I play a seat"** in the browser to sit down against the AI yourself, opponents'
@@ -221,6 +232,52 @@ LLM commentary (from a local model, weaving in the scouting reads):
 |  all about getting paid off on the back end?"
 ```
 
+## How the browser version works
+
+The live table used to be driven by a loop inside the FastAPI server's thread, with the
+human's click arriving through a blocking queue. That loop is now a Python generator,
+`live.iter_session`: it yields every event the table draws (deal, action, street,
+showdown, result, commentary) and, when it's the human's turn, yields a `your_turn`
+event and waits for the move to be sent back in with `send()`.
+
+Two hosts drive that one loop:
+
+- **The server** (`server.py`) runs it in a thread, forwards events over a WebSocket and
+  blocks on a queue for the click, exactly as before.
+- **The browser** (`browser.py`, `web/engine.js`, `web/pyworker.js`) runs it inside
+  Pyodide, CPython compiled to WebAssembly, in a Web Worker. JavaScript calls
+  `advance()`, which runs the loop to the next point where the page has something to do
+  (show an action and pause, show the commentary, or wait for a click) and returns the
+  events. The page owns the timing, so Python never sleeps or blocks.
+
+`scripts/build_site.py` packs the package and its two pure-Python dependencies (pokerkit
+and treys, both MIT) into one 176 KB zip, so the page never needs PyPI. The engine is
+ready about 3 seconds after the page opens. LLM seats stay on the server, which is where
+a model lives.
+
+## Things that went wrong
+
+- **Every contested showdown was narrated as a fold.** pokerkit mucks a hand that can't
+  win, as a real player would, so a three-way pot that went to the river often recorded
+  only the winner's cards. The commentator counted shown hands to decide whether the pot
+  was contested and said "Everyone folds" every time; the winning hand was never named on
+  the table either. Records now carry `at_showdown` (who never folded), and a test plays
+  check-down hands to keep it fixed.
+- **A k-way tie paid out as half.** The equity calculator split any tie 50/50, which is
+  wrong as soon as three hands chop. It now splits 1/k.
+- **Elo depended on the order of the updates.** Scoring pairs one after another let the
+  first update move the ratings the later ones used. Every pair is now scored against the
+  ratings from before the hand.
+- **Two players busting on the same hand were ranked by seat.** They're now ranked by the
+  stack they started the hand with, the standard tournament rule.
+- **A hosted model's firewall blocked the client.** Groq's Cloudflare front end rejected
+  Python's default user agent; the client now sends its own and retries with backoff,
+  honouring `Retry-After`.
+- **The site leaned on PyPI.** The first browser build installed the two dependencies
+  from PyPI on every visit and hit a 429 during testing. They're bundled now.
+- **Model text went into the page as HTML.** Names, commentary and errors (which can come
+  from a language model) were inserted unescaped. They're escaped now.
+
 ## Project layout
 
 ```
@@ -242,12 +299,16 @@ pokersim/
   evaluation.py     bb/100 with confidence intervals and variance reduction
   elo.py            Elo ratings (works on any game, poker or auction)
   replay.py         reconstruct a saved hand step by step from its history record
-  stream.py         event-emitting runner that feeds the live web view
+  stream.py         one hand as a generator of events (and a callback wrapper)
+  live.py           the session loop shared by the server and the browser
+  browser.py        the in-browser driver Pyodide runs
   server.py         FastAPI backend: serves the table and streams a game over WebSocket
   envs/auction.py   a second environment: a sealed-bid auction that recovers game theory
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
-tests/              96 tests (90% coverage), run in CI on every push
-scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py
+web/engine.js       steps the Python loop from the page in browser mode
+web/pyworker.js     the Web Worker that runs Pyodide
+tests/              107 tests (91% coverage), run in CI on Python 3.11 and 3.12
+scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py, build_site.py
 ```
 
 ## Notes
@@ -272,8 +333,9 @@ scripts/            runnable demos (see Quick start), plus elo.py, auction.py, g
 - Phase 2, a table of personas run by LangGraph, with structured opponent memory. Done.
 - Phase 3, the analyst/commentator (TTS-ready) plus a human coach and interactive play. Done.
 - Phase 4, the eval harness: bb/100 with confidence intervals and variance reduction. Done.
-- Phase 5, a web table (PokerStars-style) with a live reasoning panel and audio commentary. Done.
+- Phase 5, a web table with a live reasoning panel and audio commentary. Done.
 - Phase 6, a second environment (a sealed-bid auction) proving the platform generalizes. Done.
+- Phase 7, the table on a public static site, running the engine in the browser. Done.
 
 ## License
 
