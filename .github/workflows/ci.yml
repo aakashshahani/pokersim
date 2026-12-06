@@ -6,19 +6,36 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt pytest-cov ruff pip-audit
           # the web table's tests (tests/test_server.py) need FastAPI + its test client
           pip install "fastapi>=0.110" httpx
-      - name: Run tests
-        run: pytest -q
+      - name: Lint
+        run: ruff check .
+      - name: Tests with coverage
+        run: pytest -q --cov=pokersim --cov-report=term --cov-fail-under=88
+      - name: Known vulnerabilities in dependencies
+        run: pip-audit -r requirements.txt
+      - name: The static site builds
+        run: |
+          python scripts/build_site.py
+          python -c "import zipfile; n = zipfile.ZipFile('site_dist/pokersim.zip').namelist(); assert 'pokersim/browser.py' in n and 'pokerkit/__init__.py' in n and 'pokersim/server.py' not in n"
