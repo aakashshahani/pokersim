@@ -11,3 +11,6 @@ htmlcov/
 
 # built static site
 site_dist/
+
+# private interview notes
+docs/INTERVIEW_GUIDE.md

@@ -23,7 +23,7 @@ hidden information. Poker is the first environment; a sealed-bid auction is the 
   your ear (opponents' cards hidden).
 - **Runs in your browser.** The same Python session loop the server uses runs on a static
   site under Pyodide, so anyone can play from a link.
-- **Free to run. 107 tests, 91% coverage, CI on Python 3.11 and 3.12.** Local models cost
+- **Free to run. 108 tests, 91% coverage, CI on Python 3.11 and 3.12.** Local models cost
   nothing; no paid API required, ever.
 
 ![the live web table](docs/table.gif)
@@ -134,7 +134,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -r requirements.txt
-pytest -q                         # 107 tests, 91% coverage
+pytest -q                         # 108 tests, 91% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -310,7 +310,7 @@ pokersim/
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
 web/engine.js       steps the Python loop from the page in browser mode
 web/pyworker.js     the Web Worker that runs Pyodide
-tests/              107 tests (91% coverage), run in CI on Python 3.11 and 3.12
+tests/              108 tests (91% coverage), run in CI on Python 3.11 and 3.12
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py, build_site.py
 ```
 
