@@ -162,6 +162,23 @@ button{font-family:inherit; cursor:pointer}
 #overlay.show{opacity:1}
 #overlay .big{font-size:40px;font-weight:900;color:var(--gold);text-shadow:0 4px 20px rgba(0,0,0,.7)}
 #overlay .sub{font-size:16px;color:var(--fg)}
+
+/* ---- phones and narrow windows: table on top, panel below, everything scaled ---- */
+@media (max-width: 860px){
+  body{height:auto; min-height:100vh; overflow-y:auto}
+  #top{height:auto; min-height:48px; flex-wrap:wrap; padding:8px 12px; gap:8px}
+  #hud{gap:12px; font-size:12px}
+  #main{flex-direction:column}
+  #stage{flex:none; height:62vh; min-height:360px}
+  #side{width:100%; border-left:0; border-top:1px solid var(--line); min-height:38vh}
+  .felt{inset:4% 2% 5% 2%}
+  .seat{transform:translate(-50%,-50%) scale(.56)}
+  .center{transform:translate(-50%,-50%) scale(.62)}
+  .betline{transform:scale(.75)}
+  .rail-logo{font-size:26px}
+  #turn{left:8px; right:8px; transform:none; bottom:8px; flex-wrap:wrap; justify-content:center; padding:8px}
+  #turn .adv{max-width:100%; flex-basis:100%; text-align:center}
+}
 </style>
 </head>
 <body>
@@ -283,7 +300,8 @@ function seatPos(i,n,hero){
   const ang=Math.PI/2 + i*2*Math.PI/n;      // seat 0 bottom-center
   // The human always sits bottom-centre, lifted so the action bar never covers their cards.
   if(hero && i===0) return {x:50, y:76};
-  return {x:50+43*Math.cos(ang), y:51+37*Math.sin(ang)};
+  const rx=window.innerWidth<=860?32:43;      // pull seats in on a phone so none hang off the edge
+  return {x:50+rx*Math.cos(ang), y:51+37*Math.sin(ang)};
 }
 
 function layout(players){
