@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .graph import run_hand_graph
 from .seats.base import Seat
 
 
@@ -73,7 +72,7 @@ def run_match(
         for rot in rotations:
             lineup = players[rot:] + players[:rot]
             # Same seed => same deck across the rotations of this base hand.
-            result = run_hand_graph(
+            result = _run_hand_graph()(
                 lineup, [stack] * n, (1, bb),
                 seed=seed + b, memory=memory, history=history,
             )
@@ -124,3 +123,10 @@ def format_results(results: list[PlayerResult]) -> str:
     if corrupted:
         out.append("(!! = under 90% legal actions: rate-limited into fallbacks, DATA NOT TRUSTWORTHY)")
     return "\n".join(out)
+
+
+def _run_hand_graph():
+    """The LangGraph runner, imported when a match is actually played so that
+    importing the package doesn't require LangGraph."""
+    from .graph import run_hand_graph
+    return run_hand_graph
