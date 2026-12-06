@@ -79,7 +79,7 @@ def test_same_hand_busts_rank_the_bigger_starting_stack_higher(monkeypatch):
 
     def fake_hand(table, stacks, blinds, **kw):
         finals = [0 if t.name != "winner" else sum(stacks) for t in table]
-        return HandResult(payoffs=[f - st for f, st in zip(finals, stacks)],
+        return HandResult(payoffs=[f - st for f, st in zip(finals, stacks, strict=True)],
                           final_stacks=finals, board=[], record=None)
 
     monkeypatch.setattr(session_mod, "run_hand_graph", fake_hand)

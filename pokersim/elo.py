@@ -75,7 +75,7 @@ class Elo:
         p.write_text(json.dumps({"rating": self.rating, "hands": self.hands}, indent=2))
 
     @classmethod
-    def load(cls, path: str | Path, names: list[str], **kw) -> "Elo":
+    def load(cls, path: str | Path, names: list[str], **kw) -> Elo:
         """Load an existing ladder and add any new names at the starting rating."""
         e = cls(names, **kw)
         p = Path(path)

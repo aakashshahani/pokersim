@@ -93,7 +93,7 @@ class TemplateCoach:
         return notes
 
 
-def coached_input(coach, decisions: list, ask) -> "callable":
+def coached_input(coach, decisions: list, ask) -> callable:
     """Build a HumanSeat input_fn that coaches before each decision and logs it.
 
     `ask(view, advice) -> Action` supplies the actual choice: read from stdin for a real
@@ -109,7 +109,7 @@ def coached_input(coach, decisions: list, ask) -> "callable":
     return input_fn
 
 
-def follow_coach(view: SeatView, advice: "Advice") -> Action:
+def follow_coach(view: SeatView, advice: Advice) -> Action:
     """An `ask` that simply takes the coach's recommended action."""
     return advice.recommended
 

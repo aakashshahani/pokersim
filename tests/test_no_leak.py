@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import random
 
-from pokersim import ActionType
 from pokersim.engine import PokerHand, _card
 from pokersim.seats import RandomSeat
 

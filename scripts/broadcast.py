@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.commentary import LLMCommentator, TemplateCommentator  # noqa: E402
 from pokersim.memory import TableMemory  # noqa: E402
 from pokersim.personas import get  # noqa: E402

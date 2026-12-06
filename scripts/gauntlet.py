@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.evaluation import format_results, run_match  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 
@@ -52,8 +52,8 @@ def main():
     # A fixed, varied baseline field: a tight-aggressive and a loose-aggressive eq bot.
     styles = [("Baseline-TAG", 0.6, 0.30), ("Baseline-LAG", 0.8, 0.70),
               ("Baseline-GTO", 0.5, 0.45), ("Baseline-NIT", 0.4, 0.15)]
-    baselines = [EquitySeat(nm, aggression=a, looseness=l, iters=400, rng=random.Random(10 + i))
-                 for i, (nm, a, l) in enumerate(styles[:args.baselines])]
+    baselines = [EquitySeat(nm, aggression=a, looseness=loose, iters=400, rng=random.Random(10 + i))
+                 for i, (nm, a, loose) in enumerate(styles[:args.baselines])]
 
     players = [challenger, *baselines]
     total = args.hands * len(players)

@@ -66,7 +66,7 @@ class HandHistory:
     def close(self) -> None:
         self._fh.close()
 
-    def __enter__(self) -> "HandHistory":
+    def __enter__(self) -> HandHistory:
         return self
 
     def __exit__(self, *exc) -> None:

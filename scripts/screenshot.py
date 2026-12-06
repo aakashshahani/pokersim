@@ -35,7 +35,7 @@ def main():
         page.click("#go")
         # Wait until a few actions have streamed so cards, pot, and log are populated.
         page.wait_for_function(
-            "() => document.querySelectorAll('#feed div').length >= %d" % args.actions,
+            f"() => document.querySelectorAll('#feed div').length >= {args.actions}",
             timeout=20000,
         )
         page.wait_for_timeout(400)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.elo import Elo  # noqa: E402
 from pokersim.graph import run_hand_graph  # noqa: E402
 from pokersim.memory import TableMemory  # noqa: E402

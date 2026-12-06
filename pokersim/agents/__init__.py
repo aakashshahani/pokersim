@@ -5,7 +5,7 @@
 Both are ordinary Seats, so they slot into the same table as humans and bots.
 """
 
-from .llm import LLMClient, LLMConfig, PROVIDERS
+from .llm import PROVIDERS, LLMClient, LLMConfig
 from .llm_agent import LLMSeat
 from .policy import EquitySeat
 from .prompt import render_view

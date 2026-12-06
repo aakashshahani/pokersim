@@ -28,7 +28,7 @@ def format_replay(record: dict) -> list[str]:
     stacks = record["starting_stacks"]
     lines = [
         f"Hand #{record.get('hand_number')}  blinds {tuple(record['blinds'])}",
-        "Seats: " + ", ".join(f"{n} ({s})" for n, s in zip(players, stacks)),
+        "Seats: " + ", ".join(f"{n} ({s})" for n, s in zip(players, stacks, strict=True)),
     ]
 
     street = None

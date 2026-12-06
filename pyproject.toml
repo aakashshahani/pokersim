@@ -16,3 +16,16 @@ web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]  # the live web table (poker
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests that skip when an optional extra is missing import after the skip.
+"tests/*.py" = ["E402"]
+"scripts/*.py" = ["E402"]

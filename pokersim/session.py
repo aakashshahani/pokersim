@@ -64,16 +64,16 @@ class Session:
         )
 
         # Settle stacks and detect fresh bust-outs.
-        for s, final in zip(table, result.final_stacks):
+        for s, final in zip(table, result.final_stacks, strict=True):
             self.stacks[s.name] = final
         if self.memory is not None:
             self.memory.record_result(
-                {s.name: p for s, p in zip(table, result.payoffs)}, bb=self.blinds[1]
+                {s.name: p for s, p in zip(table, result.payoffs, strict=True)}, bb=self.blinds[1]
             )
         # Players busting on the same hand: whoever started it with fewer chips
         # went out first (finishes lower), the standard tournament tie-break —
         # not whatever order they happened to sit in.
-        start = {s.name: st for s, st in zip(table, table_stacks)}
+        start = {s.name: st for s, st in zip(table, table_stacks, strict=True)}
         fresh = [s.name for s in table
                  if self.stacks[s.name] == 0 and s.name not in self.busted_order]
         self.busted_order.extend(sorted(fresh, key=lambda n: start[n]))

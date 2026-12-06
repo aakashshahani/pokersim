@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokersim import ActionType, TableChat
+from pokersim import TableChat
 from pokersim.agents.llm import LLMClient, LLMConfig
 from pokersim.agents.llm_agent import LLMSeat
 from pokersim.engine import PokerHand

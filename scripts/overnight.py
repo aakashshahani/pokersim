@@ -14,11 +14,11 @@ Everything is local and free; the only cost is time (local models are slow).
 
 from __future__ import annotations
 
+import json
 import random
 import sys
 import time
 import urllib.request
-import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import argparse  # noqa: E402
 
 from pokersim.agents import LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.elo import Elo  # noqa: E402
 from pokersim.graph import run_hand_graph  # noqa: E402
 from pokersim.personas import get  # noqa: E402

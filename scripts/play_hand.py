@@ -57,7 +57,6 @@ def main():
 
     base_seed = args.seed if args.seed is not None else random.randrange(1_000_000)
     stacks = [200, 200, 200]
-    rng = random.Random(base_seed)
 
     seats = [RandomSeat(f"bot{i}", random.Random(base_seed + i)) for i in range(3)]
     if args.human:

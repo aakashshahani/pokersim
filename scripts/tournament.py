@@ -20,13 +20,12 @@ from __future__ import annotations
 
 import argparse
 import os
-import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pokersim.agents import EquitySeat, LLMConfig, LLMSeat, PROVIDERS  # noqa: E402
+from pokersim.agents import PROVIDERS, EquitySeat, LLMConfig, LLMSeat  # noqa: E402
 from pokersim.agents.llm import LLMClient  # noqa: E402
 from pokersim.orchestrator import play_hand  # noqa: E402
 from pokersim.seats import RandomSeat  # noqa: E402

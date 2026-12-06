@@ -23,7 +23,7 @@ import argparse  # noqa: E402
 import random  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.evaluation import format_results, run_match  # noqa: E402
 from pokersim.personas import get, looseness  # noqa: E402
 

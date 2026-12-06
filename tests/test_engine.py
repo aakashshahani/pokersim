@@ -28,8 +28,6 @@ def test_side_pots_conserve_chips():
     # Short stack (50) can only win the main pot; the 100 and 200 stacks contest a
     # side pot. This is the scenario that breaks naive hand-written engines.
     stacks = [50, 100, 200]
-    shove = ScriptedSeat  # everyone jams / calls all-in
-
     def jam(view):
         if view.legal.can_raise:
             return Action(ActionType.RAISE, view.legal.max_raise_to)

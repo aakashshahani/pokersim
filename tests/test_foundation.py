@@ -5,12 +5,10 @@ from __future__ import annotations
 import random
 
 from pokersim import HandHistory, read_hands, run_hand_graph
-from pokersim.agents import EquitySeat
 from pokersim.agents.llm import LLMClient, LLMConfig
 from pokersim.agents.llm_agent import LLMSeat
 from pokersim.engine import PokerHand
 from pokersim.seats import RandomSeat
-
 
 # --- positions ---------------------------------------------------------------
 
@@ -68,7 +66,6 @@ def test_view_carries_betting_history():
 
     hand = PokerHand([200, 200, 200], blinds=(1, 2))
     # First actor raises; the next actor's view should show that raise.
-    first = hand.actor
     hand.apply(Action(ActionType.RAISE, hand.legal_actions().min_raise_to))
     view = hand.build_view(hand.actor)
     assert len(view.history) == 1

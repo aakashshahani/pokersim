@@ -10,7 +10,6 @@ from pokersim.agents.llm import LLMClient, LLMConfig
 from pokersim.agents.llm_agent import LLMSeat
 from pokersim.engine import PokerHand
 
-
 # --- bluff detection ---------------------------------------------------------
 
 def test_bluff_detection_flags_air_shown_after_firing():

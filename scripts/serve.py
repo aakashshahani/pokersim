@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 try:
     import uvicorn
 except ImportError:
-    raise SystemExit('the web extra is needed: pip install -e ".[web]"')
+    raise SystemExit('the web extra is needed: pip install -e ".[web]"') from None
 
 
 if __name__ == "__main__":

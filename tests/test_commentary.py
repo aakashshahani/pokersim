@@ -6,8 +6,8 @@ import random
 
 from pokersim import TableMemory, run_hand_graph
 from pokersim.agents import EquitySeat
-from pokersim.commentary import LLMCommentator, TemplateCommentator, summarize_hand
 from pokersim.agents.llm import LLMClient, LLMConfig
+from pokersim.commentary import LLMCommentator, TemplateCommentator, summarize_hand
 
 
 def _a_hand():

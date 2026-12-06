@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.evaluation import run_match  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 
@@ -31,8 +31,8 @@ BASE_MODEL = "groq:llama-3.3-70b-versatile"
 
 def baselines():
     styles = [("Baseline-TAG", 0.6, 0.30), ("Baseline-LAG", 0.8, 0.70)]
-    return [EquitySeat(nm, aggression=a, looseness=l, iters=400, rng=random.Random(10 + i))
-            for i, (nm, a, l) in enumerate(styles)]
+    return [EquitySeat(nm, aggression=a, looseness=loose, iters=400, rng=random.Random(10 + i))
+            for i, (nm, a, loose) in enumerate(styles)]
 
 
 def _pace(provider):

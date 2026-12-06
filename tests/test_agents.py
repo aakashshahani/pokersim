@@ -16,7 +16,6 @@ from pokersim.agents.llm_agent import LLMSeat
 from pokersim.engine import PokerHand
 from pokersim.orchestrator import play_hand
 
-
 # --- EquitySeat (free baseline) ---------------------------------------------
 
 def test_equity_seat_plays_legal_full_hands():

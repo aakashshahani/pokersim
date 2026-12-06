@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
-from pokersim.agents.llm import LLMClient, LLMConfig, PROVIDERS  # noqa: E402
+from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
 from pokersim.chat import TableChat  # noqa: E402
 from pokersim.graph import run_hand_graph  # noqa: E402
 from pokersim.memory import TableMemory  # noqa: E402
@@ -32,7 +32,7 @@ from pokersim.personas import get  # noqa: E402
 
 def build_seats(persona_keys, engine, memory, chat):
     seats = []
-    for i, key in enumerate(persona_keys):
+    for key in persona_keys:
         p = get(key)
         name = f"{p.name}[{key}]"
         if engine == "eq":

@@ -23,14 +23,14 @@ import random
 import re
 import time
 
-_log = logging.getLogger("pokersim.agents")
-
 from ..seats.base import Seat
 from ..tools import monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
 from .llm import LLMClient
 from .prompt import render_view
 from .ranges import estimate_opponent_ranges
+
+_log = logging.getLogger("pokersim.agents")
 
 _SYSTEM = (
     "You are a disciplined poker player at a No-Limit Texas Hold'em table. "

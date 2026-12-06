@@ -11,7 +11,6 @@ from pokersim.personas import PERSONAS, get
 from pokersim.seats import RandomSeat
 from pokersim.types import Action
 
-
 # --- LangGraph runner --------------------------------------------------------
 
 def _seats(seed):
@@ -87,7 +86,7 @@ def test_memory_read_reports_style_and_leaks_no_cards():
     assert "villain" in read and "aggressive" in read.lower()
     # No card codes should ever appear in a read (memory only stores actions).
     assert not any(ch.isupper() and after in "shdc"
-                   for ch, after in zip(read, read[1:]) if ch in "AKQJT98765432")
+                   for ch, after in zip(read, read[1:], strict=False) if ch in "AKQJT98765432")
 
 
 def test_memory_fills_in_over_a_match_via_graph():

@@ -41,7 +41,7 @@ def test_ladder_persists_and_accumulates_across_runs(tmp_path):
 
 def test_ratings_are_roughly_zero_sum_around_the_start():
     e = Elo(["a", "b", "c"])
-    for i in range(30):
+    for _ in range(30):
         e.update_hand({"a": 10, "b": -5, "c": -5})
     total = sum(e.rating.values())
     assert abs(total - 3 * 1500) < 1e-6  # pairwise updates conserve total rating
