@@ -278,23 +278,29 @@ function cardEl(code,small){
   return d;
 }
 
-function seatPos(i,n){
+function seatPos(i,n,hero){
   const ang=Math.PI/2 + i*2*Math.PI/n;      // seat 0 bottom-center
-  return {x:50+43*Math.cos(ang), y:53+40*Math.sin(ang)};
+  // The human always sits bottom-centre, lifted so the action bar never covers their cards.
+  if(hero && i===0) return {x:50, y:76};
+  return {x:50+43*Math.cos(ang), y:51+37*Math.sin(ang)};
 }
 
 function layout(players){
   seatsEl.innerHTML=""; betsEl.innerHTML=""; pods={}; betEls={}; boardShown=0;
   order=players.map(p=>p.name);
   const n=players.length;
+  // Rotate the drawing (not the game) so the human stays in the same seat as the
+  // button moves round.
+  const heroIdx=players.findIndex(p=>p.name==="You"&&p.cards&&p.cards.length);
+  const shift=Math.max(heroIdx,0);
   players.forEach((p,i)=>{
-    const pos=seatPos(i,n);
+    const pos=seatPos((i-shift+n)%n,n,heroIdx>=0);
     const seat=document.createElement("div"); seat.className="seat";
     seat.style.left=pos.x+"%"; seat.style.top=pos.y+"%";
     seat.innerHTML=`<div class="pod">
       <div class="badge"></div>
       <div class="who"><div class="av">${emojiFor(p.name)}</div>
-        <div class="meta"><div class="nm">${p.name}</div><div class="stk">${p.stack.toLocaleString()}</div></div></div>
+        <div class="meta"><div class="nm">${esc(p.name)}</div><div class="stk">${p.stack.toLocaleString()}</div></div></div>
       <div class="eq"><div class="eqfill"></div><span class="eqv"></span></div>
       <div class="hole"></div>
       <div class="dealer" style="display:none">D</div>
@@ -304,7 +310,7 @@ function layout(players){
     dealHole(p.name,p.cards,i);
     // bet chip line positioned between seat and center
     const be=document.createElement("div"); be.className="betline";
-    be.style.left=(50+(pos.x-50)*0.55)+"%"; be.style.top=(52+(pos.y-52)*0.55)+"%";
+    be.style.left=(50+(pos.x-50)*0.55)+"%"; be.style.top=(51+(pos.y-51)*0.55)+"%";
     be.innerHTML=`<span class="sh"></span><span class="v"></span>`;
     betsEl.appendChild(be); betEls[p.name]=be;
   });
@@ -376,6 +382,9 @@ function collectBets(){
   Object.keys(betEls).forEach(n=>{ if(betEls[n].classList.contains("show")) flyChip(betEls[n],$("#pot")); setBet(n,0); });
 }
 
+// Names, commentary and errors can come from a language model, so they're escaped
+// before they go into the feed's HTML.
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function log(cls,html){
   const d=document.createElement("div"); d.className="ev "+cls; d.dataset.k=cls; d.innerHTML=html;
   feed.appendChild(d); applyFilter(); feed.scrollTop=feed.scrollHeight;
@@ -399,7 +408,7 @@ function handle(ev){
     setPot(ev.pot);
     const bn=ev.players[ev.button]&&ev.players[ev.button].name;
     if(bn)pods[bn].querySelector(".dealer").style.display="flex";
-    log("hand",`Hand ${ev.hand+1} &mdash; ${ev.players.map(p=>p.name).join(", ")}`);
+    log("hand",`Hand ${ev.hand+1} &mdash; ${ev.players.map(p=>esc(p.name)).join(", ")}`);
   }
   else if(ev.type==="street"){
     collectBets();
@@ -423,7 +432,7 @@ function handle(ev){
     else setBadge(ev.name,a.type,a.amount);
     think(ev.name,ev.reasoning,ev.talk);
     const verb=a.type==="raise"?("raises to "+a.amount):(a.type==="check_call"?"checks/calls":"folds");
-    log("act",`<b>${ev.name}</b> ${verb}`);
+    log("act",`<b>${esc(ev.name)}</b> ${verb}`);
     lastPot=ev.pot; setPot(ev.pot);
   }
   else if(ev.type==="showdown"){
@@ -437,11 +446,11 @@ function handle(ev){
       flyChip($("#pot"),pods[w],"g"); flyChip($("#pot"),pods[w],"g");}});
     ev.final_stacks.forEach((s,i)=>{const nm=order[i],pp=pod(nm); if(pp){pp.querySelector(".stk").textContent=s.toLocaleString(); if(s===0)pp.classList.add("out");}});
     setPot(0);
-    log("res",`${ev.winner} wins${ev.winning_hand?" with "+ev.winning_hand:""} (+${Math.max(...ev.payoffs)})`);
+    log("res",`${esc(ev.winner)} wins${ev.winning_hand?" with "+esc(ev.winning_hand):""} (+${Math.max(...ev.payoffs)})`);
     setTimeout(()=>$$(".pod.winner").forEach(p=>{p.classList.remove("winner");p.querySelector(".winlabel").classList.remove("show");}),1800);
   }
   else if(ev.type==="commentary"){
-    ev.lines.forEach(l=>log("com","“"+l+"”"));
+    ev.lines.forEach(l=>log("com","“"+esc(l)+"”"));
     if($("#audio").checked && window.speechSynthesis && ev.lines.length){
       const u=new SpeechSynthesisUtterance(ev.lines.join(". ")); u.rate=1.05; speechSynthesis.speak(u);
     }
@@ -457,12 +466,12 @@ function handle(ev){
     else { rw.style.display="none"; br.style.display="none"; }
     t.classList.add("show"); SFX.check();
   }
-  else if(ev.type==="error"){ log("out","— "+ev.message+" —"); }
+  else if(ev.type==="error"){ log("out","— "+esc(ev.message)+" —"); }
   else if(ev.type==="session_end"){
     const win=ev.standings[0];
     $("#ovBig").textContent="🏆 "+win[0]; $("#ovSub").textContent=`wins the table in ${ev.hands} hands with ${win[1].toLocaleString()} chips`;
     $("#overlay").classList.add("show");
-    log("res",`Session over — winner: ${win[0]}`);
+    log("res",`Session over — winner: ${esc(win[0])}`);
   }
 }
 
@@ -471,8 +480,14 @@ $$(".tab").forEach(t=>t.onclick=()=>{$$(".tab").forEach(x=>x.classList.remove("o
 function selectedPersonas(){return [...$$("#pgrid .pcard.sel")].map(c=>c.dataset.key);}
 function updateSel(){const n=selectedPersonas().length; $("#selCount").textContent=n; $("#go").disabled=n<2; $("#go").style.opacity=n<2?.5:1;}
 
+// Served by the FastAPI server, the page streams games over a WebSocket. Built as a
+// static site (scripts/build_site.py sets POKERSIM_BROWSER), the same Python runs in
+// this browser through Pyodide instead: see engine.js and pyworker.js.
+const BROWSER=!!window.POKERSIM_BROWSER;
+
 async function init(){
-  const ps=await (await fetch("/personas")).json();
+  if(BROWSER){ $("#go").disabled=true; $("#go").style.opacity=.5; }
+  const ps=BROWSER ? await loadBrowserEngine() : await (await fetch("/personas")).json();
   const grid=$("#pgrid"), def=new Set(["tag","lag","maniac","fish","gto"]);
   for(const[k,info]of Object.entries(ps)){
     const c=document.createElement("div"); c.className="pcard"+(def.has(k)?" sel":""); c.dataset.key=k;
@@ -484,6 +499,7 @@ async function init(){
   const eng=$("#engine"), com=$("#commentary");
   eng.innerHTML=`<option value="eq">Equity bots — free, no LLM</option>`;
   com.innerHTML=`<option value="template">Template — free, instant</option>`;
+  if(BROWSER) return;
   try{
     const h=await (await fetch("/health")).json();
     if(h.ollama){
@@ -500,10 +516,26 @@ async function init(){
     }
   }catch(e){ $("#engMsg").textContent="status unavailable"; }
 }
+async function loadBrowserEngine(){
+  const msg=$("#engMsg");
+  $("#engStatus").className="status off";
+  PokerEngine.onProgress(p=>{
+    if(p==="ready"){
+      $("#engStatus").className="status on";
+      msg.textContent="The Python engine is running in your browser (Pyodide). LLM players need the local server.";
+      updateSel();
+    } else msg.textContent=p;
+  });
+  return await PokerEngine.personas();
+}
 init();
 
 $("#reopen").onclick=()=>$("#side").classList.remove("playing");
-function sendAction(a,amt){ if(ws&&ws.readyState===1) ws.send(JSON.stringify({action:a,amount:amt})); $("#turn").classList.remove("show"); }
+function sendAction(a,amt){
+  if(BROWSER) PokerEngine.act({action:a,amount:amt});
+  else if(ws&&ws.readyState===1) ws.send(JSON.stringify({action:a,amount:amt}));
+  $("#turn").classList.remove("show");
+}
 $("#bFold").onclick=()=>sendAction("fold");
 $("#bCall").onclick=()=>sendAction("check_call");
 $("#bRaise").onclick=()=>sendAction("raise",parseInt($("#raiseAmt").value)||0);
@@ -511,8 +543,10 @@ $("#go").onclick=()=>{
   const personas=selectedPersonas(); if(personas.length<2){return;}
   if(ws)ws.close(); feed.innerHTML=""; $("#overlay").classList.remove("show"); $("#turn").classList.remove("show"); SFX.resume();
   $("#side").classList.add("playing");   // collapse setup so the live feed is fully visible
-  const q=new URLSearchParams({personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value,human:$("#human").checked?"1":"0"});
-  ws=new WebSocket(`ws://${location.host}/ws?`+q.toString());
+  const cfg={personas:personas.join(","),engine:$("#engine").value,stack:$("#stack").value,delay:$("#delay").value,reveal:$("#reveal").value,commentary:$("#commentary").value,human:$("#human").checked?"1":"0"};
+  if(BROWSER){ PokerEngine.start(cfg,handle).catch(e=>handle({type:"error",message:e.message})); return; }
+  const q=new URLSearchParams(cfg);
+  ws=new WebSocket(`${location.protocol==="https:"?"wss":"ws"}://${location.host}/ws?`+q.toString());
   ws.onmessage=e=>handle(JSON.parse(e.data));
   ws.onclose=()=>log("out","— disconnected —");
   ws.onerror=()=>log("out","— connection error —");

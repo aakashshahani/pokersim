@@ -8,3 +8,6 @@ data/
 docs/experiment_results.txt
 .coverage
 htmlcov/
+
+# built static site
+site_dist/
