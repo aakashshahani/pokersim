@@ -189,13 +189,16 @@ Fold / Call / Raise (the game streams over a bidirectional WebSocket).
 agent                  Elo       net
 The Rock (tight-agg)  1602   +17,261
 The Nit  (ultra-tight)1571    +6,970
-The Solver (GTO)      1503    +4,228
+The Solver (balanced) 1503    +4,228
 The Shark (loose-agg) 1503    +7,371
 The Maniac            1490    -4,953
 The Hero Caller       1482   -19,854
 The Fish              1461   -10,561
 The Calling Station   1387      -462
 ```
+
+(Every name here is the same equity bot with its looseness and aggression dials set
+differently; "The Solver" is the balanced setting, not a game-theory solver.)
 
 Tight, disciplined play dominates and the loose, passive callers bleed chips, which is
 *correct poker*. A separate 3,200-hand run with confidence intervals says the same thing

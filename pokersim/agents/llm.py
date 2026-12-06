@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -45,7 +46,6 @@ class LLMError(RuntimeError):
 # Global pacing so all seats sharing a provider stay under its rate limit. Free hosted
 # tiers cap tokens-per-minute; firing as fast as possible just triggers 429s. Pacing to a
 # minimum gap between calls keeps the data clean (no rate-limit fallbacks).
-import threading  # noqa: E402
 
 _PACE_LOCK = threading.Lock()
 _LAST_CALL: dict[str, float] = {}
