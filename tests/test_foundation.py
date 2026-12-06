@@ -102,3 +102,17 @@ def test_legality_rate_tracks_clean_vs_fixed_decisions():
     assert seat.n_fallbacks == 1
     assert seat.n_illegal == 1
     assert abs(seat.legality_rate() - 0.5) < 1e-9
+
+
+def test_playing_a_seeded_hand_leaves_the_global_random_state_alone():
+    """Seeding is the deck's business: a hand must not reseed the process-wide RNG
+    that other code (and other tables) share."""
+    import random
+
+    from pokersim.seats import ScriptedSeat
+
+    random.seed(12345)
+    expected = random.random()
+    random.seed(12345)
+    run_hand_graph([ScriptedSeat(f"p{i}", []) for i in range(3)], [200, 200, 200], seed=7)
+    assert random.random() == expected

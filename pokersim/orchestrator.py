@@ -7,8 +7,6 @@ LangGraph in Phase 2, this loop becomes the graph; the seat contract does not ch
 
 from __future__ import annotations
 
-import random
-
 from .engine import PokerHand
 from .seats.base import Seat
 from .types import HandResult
@@ -23,15 +21,12 @@ def play_hand(
 ) -> HandResult:
     """Play one full hand to completion and return the result.
 
-    `seed` makes the deal reproducible: seeding the global RNG that pokerkit's deck
-    draws from means the same seed yields the same cards — essential for the eval
-    harness and for variance-reduced model-vs-model comparisons later.
+    `seed` makes the deal reproducible (PokerHand seeds the deck itself, without
+    touching the process-wide random state): the same seed yields the same cards,
+    which the eval harness's duplicate replays depend on.
     """
     if len(seats) != len(starting_stacks):
         raise ValueError("seats and starting_stacks must be the same length")
-
-    if seed is not None:
-        random.seed(seed)
 
     hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
 

@@ -16,7 +16,6 @@ updated as the hand plays and are available to seats on their next decision.
 
 from __future__ import annotations
 
-import random
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -89,9 +88,6 @@ def run_hand_graph(
     """
     if len(seats) != len(starting_stacks):
         raise ValueError("seats and starting_stacks must be the same length")
-    if seed is not None:
-        random.seed(seed)
-
     hand = PokerHand(starting_stacks, blinds, seed=seed, names=[s.name for s in seats])
     init: HandState = {
         "hand": hand,
