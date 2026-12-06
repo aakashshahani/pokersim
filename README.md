@@ -4,18 +4,18 @@
 
 **[Play it in your browser: pokersim-ai.vercel.app](https://pokersim-ai.vercel.app)**. The real Python engine runs on the page (compiled to WebAssembly with Pyodide): watch the bots play, or tick "I play a seat" and sit down against them with a coach. No server, no sign-up.
 
-A platform for building and rigorously evaluating populations of AI agents competing under
+A platform for building and evaluating populations of AI agents competing under
 hidden information. Poker is the first environment; a sealed-bid auction is the second.
 
 **Highlights**
-- **A platform, not a poker bot.** The same agent + evaluation machinery drives two
+- **Two games on one platform.** The same agent + evaluation machinery drives two
   different games, and it **recovers known game theory** in the auction (truthful bidding
   wins a second-price auction, shading wins a first-price one), evidence it measures
   strategy correctly, not just poker.
 - **A real tool-calling (ReAct) agent.** An LLM that *decides which tools to call*, equity,
   pot odds, opponent reads, and chains them before acting, not a prompt with the numbers
   pre-filled. Every action is validated and clamped legal, so a model can't break the game.
-- **Honest, rigorous evaluation.** bb/100 with 95% confidence intervals, duplicate-hand
+- **Evaluation with confidence intervals.** bb/100 with 95% confidence intervals, duplicate-hand
   variance reduction, an Elo ladder, and it flags rate-limited runs as untrustworthy rather
   than reporting noise as a result.
 - **A live web table you can play.** A streaming browser view with per-agent reasoning, chip
@@ -49,9 +49,8 @@ API, even for model-vs-model matches.
 Reasoning is kept separate from computation. Deterministic code owns the rules and the
 math (equity, pot odds, hand ranking). The LLMs own persona, reads, strategy, and table
 talk, and they must call the tools to get exact numbers rather than guessing at
-probability in their heads. That split is what makes the agents both more correct and
-more interesting, and it is the thing that makes this real engineering rather than a
-prompt in a loop.
+probability in their heads. That split keeps every number exact: the models decide what to
+do, and the code computes the odds.
 
 ## Poker concepts, in plain English
 
@@ -102,7 +101,7 @@ You don't need to know poker to follow this. The few ideas that matter:
   station, exploiter, trickster, and more), structured opponent memory that builds reads
   from public actions, a tilt mechanism, and a table-talk channel the agents banter
   through and react to.
-- **Keeps score honestly.** An evaluation harness reports bb/100 per player with 95%
+- **Keeps score.** An evaluation harness reports bb/100 per player with 95%
   confidence intervals and duplicate-hand variance reduction, so model-vs-model results
   mean something instead of being noise.
 - **Narrates and coaches.** A commentator calls the action (free template or lively LLM,
@@ -123,7 +122,7 @@ orchestrator (LangGraph state machine)  ->  asks each Seat for an Action given i
    TableMemory (reads)  TableChat (banter)  HandHistory (JSONL)  Commentator  Coach
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design and an honest account of what
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design and an account of what
 was built here versus what stands on `pokerkit`/`treys`/`LangGraph`. There are two LLM
 agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct) agent**
 (`react.py`) that *decides which tools to call* and chains them before acting.
@@ -201,8 +200,8 @@ The Calling Station   1387      -462
 differently; "The Solver" is the balanced setting, not a game-theory solver.)
 
 Tight, disciplined play dominates and the loose, passive callers bleed chips, which is
-*correct poker*. A separate 3,200-hand run with confidence intervals says the same thing
-honestly: the tightest player is significantly ahead of break-even and the loose players
+*correct poker*. A separate 3,200-hand run with confidence intervals shows the same
+thing: the tightest player is significantly ahead of break-even and the loose players
 (Maniac, Fish, Calling Station) are significantly behind, while the middle of the pack
 stays inside the error bars at this sample. Because the bots are free and deterministic,
 you can scale to tens of thousands of hands for tighter intervals at no cost.
