@@ -46,10 +46,19 @@ def summarize_hand(record: dict) -> str:
         lines.append(f"Board: {' '.join(record['board'])}")
     if record["showdown"]:
         shown = "; ".join(f"{n} {' '.join(c)}" for n, c in record["showdown"].items())
-        lines.append(f"Showdown: {shown}")
+        mucked = [n for n in record.get("at_showdown", []) if n not in record["showdown"]]
+        lines.append(f"Showdown: {shown}" + (f" ({', '.join(mucked)} mucked)" if mucked else ""))
     win = _winner(record)
     lines.append(f"Result: {win} nets {record['payoffs'][players.index(win)]:+d}")
     return "\n".join(lines)
+
+
+def _contested(record: dict) -> bool:
+    """Did two or more players reach showdown? Records written before `at_showdown`
+    existed fall back to counting shown hands."""
+    if "at_showdown" in record:
+        return len(record["at_showdown"]) >= 2
+    return len(record.get("showdown", {})) >= 2
 
 
 def _winner(record: dict) -> str:
@@ -84,7 +93,7 @@ class TemplateCommentator:
 
         winner = _winner(record)
         net = payoffs[players.index(winner)]
-        if len(showdown) >= 2:
+        if _contested(record):
             hand = " ".join(showdown.get(winner, [])) or "the winner"
             lines.append(f'{winner} drags it at showdown with {hand}, good for {net:+d}!')
         else:

@@ -69,3 +69,38 @@ def test_llm_commentator_splits_lines_and_survives_errors():
 
     quiet = LLMCommentator(_Boom()).narrate(record)
     assert quiet and "quiet" in quiet[0]
+
+
+def test_a_contested_showdown_is_not_called_a_fold():
+    """pokerkit mucks hands that can't win, so a three-way showdown can record only
+    the winner's cards. The commentary must still call it a showdown."""
+    from pokersim.seats import ScriptedSeat
+    from pokersim.stream import _winning_hand, play_hand_streaming
+
+    for seed in range(5):
+        seats = [ScriptedSeat(f"p{i}", []) for i in range(3)]  # all check/call to the river
+        record = play_hand_streaming(seats, [200, 200, 200], (1, 2), lambda e: None, seed=seed).record
+        assert sorted(record["at_showdown"]) == ["p0", "p1", "p2"]
+        last = TemplateCommentator().narrate(record)[-1]
+        assert "showdown" in last and "folds" not in last
+        assert _winning_hand(record)  # the winning hand gets a name
+
+
+def test_an_uncontested_pot_is_still_a_fold():
+    from pokersim.seats.base import Seat
+    from pokersim.stream import play_hand_streaming
+    from pokersim.types import Action, ActionType
+
+    class Folder(Seat):
+        def decide(self, view):
+            return Action(ActionType.FOLD) if view.legal.can_fold else Action(ActionType.CHECK_CALL)
+
+    class Raiser(Seat):
+        def decide(self, view):
+            legal = view.legal
+            return Action(ActionType.RAISE, legal.min_raise_to) if legal.can_raise else Action(ActionType.CHECK_CALL)
+
+    seats = [Folder("a"), Folder("b"), Raiser("c")]
+    record = play_hand_streaming(seats, [200, 200, 200], (1, 2), lambda e: None, seed=1).record
+    assert record["at_showdown"] == []
+    assert "folds" in TemplateCommentator().narrate(record)[-1]

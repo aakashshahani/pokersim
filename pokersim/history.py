@@ -35,6 +35,12 @@ def build_record(
         for i, cards in enumerate(hand.state.hole_cards)
         if cards
     }
+    # Who was still in at the end. pokerkit mucks a hand that can't win at showdown
+    # (as a player would), so `showdown` alone can hold just the winner's cards even
+    # when three players got there; whether the hand was contested has to come from
+    # who never folded.
+    folded = {e["name"] for e in hand.action_log if e["action"]["type"] == "fold"}
+    at_showdown = [n for n in hand.names if n not in folded]
     return {
         "hand_number": hand_number,
         "seed": seed,
@@ -44,6 +50,7 @@ def build_record(
         "actions": list(hand.action_log),
         "board": hand.board(),
         "showdown": showdown,
+        "at_showdown": at_showdown if len(at_showdown) >= 2 else [],
         "payoffs": hand.payoffs(),
         "final_stacks": hand.final_stacks(),
     }

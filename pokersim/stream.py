@@ -169,7 +169,8 @@ def _equities(hand: PokerHand, reveal: bool, iters: int = 500):
 def _winning_hand(record: dict) -> str | None:
     """Name the best hand shown at showdown (e.g. 'Full House'), or None if uncontested."""
     board, shown = record.get("board", []), record.get("showdown", {})
-    if len(board) < 3 or len(shown) < 2:
+    contested = len(record.get("at_showdown", shown)) >= 2
+    if len(board) < 3 or not contested or not shown:
         return None
     from treys import Card as TCard
     from treys import Evaluator as TEvaluator
