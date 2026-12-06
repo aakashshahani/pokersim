@@ -12,12 +12,20 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 OUT = ROOT / "site_dist"
+
+# The engine's two dependencies, both pure-Python and MIT-licensed. They're bundled
+# into the site rather than installed from PyPI on every visit, so the page doesn't
+# depend on PyPI being up (or on not being rate-limited by it) and loads faster.
+BUNDLED = ["pokerkit==0.7.3", "treys==0.1.8"]
 
 # The server needs FastAPI, which the browser doesn't have; nothing else is excluded
 # (LangGraph-based modules are only imported on demand and never are in the browser).
@@ -61,6 +69,7 @@ def build() -> Path:
             if path.name in EXCLUDE or "__pycache__" in path.parts:
                 continue
             z.write(path, path.relative_to(ROOT).as_posix())
+        _bundle_wheels(z)
 
     (OUT / "vercel.json").write_text(json.dumps({
         "headers": [
@@ -71,6 +80,21 @@ def build() -> Path:
         ],
     }, indent=2), encoding="utf-8")
     return OUT
+
+
+def _bundle_wheels(z: zipfile.ZipFile) -> None:
+    """Copy the dependencies' packages (and their licence files) into the zip."""
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, "-m", "pip", "download", "--quiet", "--no-deps",
+                        "--only-binary=:all:", "-d", tmp, *BUNDLED], check=True)
+        for wheel in sorted(Path(tmp).glob("*.whl")):
+            with zipfile.ZipFile(wheel) as w:
+                for name in w.namelist():
+                    info = name.split("/", 1)[0]
+                    is_meta = info.endswith(".dist-info")
+                    if is_meta and "LICENSE" not in name.upper():
+                        continue
+                    z.writestr(name, w.read(name))
 
 
 if __name__ == "__main__":

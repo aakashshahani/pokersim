@@ -1,6 +1,6 @@
 // Runs pokersim inside Pyodide (CPython compiled to WebAssembly), off the page's
-// main thread. The two poker libraries are pure-Python wheels installed from PyPI;
-// the pokersim package itself is shipped next to this file as pokersim.zip.
+// main thread. pokersim.zip (next to this file) holds the package and its two
+// pure-Python dependencies, so nothing is fetched from PyPI at run time.
 // A module worker: this Pyodide release's classic loader doesn't run under
 // importScripts, its ES-module build does.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
@@ -13,9 +13,6 @@ let session = null;
 const booting = (async () => {
   self.postMessage({ progress: "Loading Python (WebAssembly)…" });
   py = await loadPyodide({ indexURL: PYODIDE });
-  self.postMessage({ progress: "Installing pokerkit and treys…" });
-  await py.loadPackage("micropip");
-  await py.pyimport("micropip").install(["pokerkit==0.7.3", "treys==0.1.8"]);
   self.postMessage({ progress: "Loading the engine…" });
   const zip = await (await fetch("pokersim.zip")).arrayBuffer();
   py.unpackArchive(zip, "zip");
