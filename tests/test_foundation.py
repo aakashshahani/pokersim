@@ -104,15 +104,22 @@ def test_legality_rate_tracks_clean_vs_fixed_decisions():
     assert abs(seat.legality_rate() - 0.5) < 1e-9
 
 
-def test_playing_a_seeded_hand_leaves_the_global_random_state_alone():
-    """Seeding is the deck's business: a hand must not reseed the process-wide RNG
-    that other code (and other tables) share."""
+def test_a_seeded_deal_does_not_depend_on_the_global_random_state():
+    """The deck is fixed when the hand is created, so whatever else is using the
+    process-wide RNG (before or during the hand, e.g. another table) can't change the
+    cards. This is what the duplicate-hand evaluation relies on."""
     import random
 
-    from pokersim.seats import ScriptedSeat
+    from pokersim.engine import PokerHand
+    from pokersim.types import Action, ActionType
 
-    random.seed(12345)
-    expected = random.random()
-    random.seed(12345)
-    run_hand_graph([ScriptedSeat(f"p{i}", []) for i in range(3)], [200, 200, 200], seed=7)
-    assert random.random() == expected
+    def deal(noise):
+        random.seed(noise)
+        hand = PokerHand([200, 200, 200], (1, 2), seed=7)
+        holes = [list(map(str, h)) for h in hand.state.hole_cards]
+        while hand.running:
+            random.random()  # someone else drawing from the global RNG mid-hand
+            hand.apply(Action(ActionType.CHECK_CALL))
+        return holes, hand.board()
+
+    assert deal(1) == deal(999)

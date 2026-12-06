@@ -42,6 +42,9 @@ _STREET_NAMES = ("preflop", "flop", "turn", "river")
 # pokerkit shuffles its deck from the global `random` module once, when the state is
 # created. Seeding happens under this lock (and the global state is restored after)
 # so concurrent hands — e.g. several web tables — can't disturb each other's decks.
+# (During dealing pokerkit also shuffles its reserved, mucked cards with the global RNG,
+# as a fallback for a deck that runs out; in Hold'em it never does, so the cards dealt
+# still come from the deck fixed here.)
 _SHUFFLE_LOCK = threading.Lock()
 
 
