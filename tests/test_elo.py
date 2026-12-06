@@ -45,3 +45,18 @@ def test_ratings_are_roughly_zero_sum_around_the_start():
         e.update_hand({"a": 10, "b": -5, "c": -5})
     total = sum(e.rating.values())
     assert abs(total - 3 * 1500) < 1e-6  # pairwise updates conserve total rating
+
+
+def test_a_hands_update_does_not_depend_on_player_order():
+    """Every pair is scored against the ratings from before the hand, so listing the
+    same results in a different order gives the same new ratings."""
+    import itertools
+
+    results = {"a": 30, "b": -10, "c": -20, "d": 0}
+    outcomes = set()
+    for order in itertools.permutations(results):
+        e = Elo(list(results))
+        e.rating.update({"a": 1550.0, "b": 1480.0, "c": 1500.0, "d": 1510.0})
+        e.update_hand({n: results[n] for n in order})
+        outcomes.add(tuple(round(e.rating[n], 9) for n in sorted(results)))
+    assert len(outcomes) == 1
