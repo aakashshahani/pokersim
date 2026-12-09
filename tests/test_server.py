@@ -81,3 +81,61 @@ def test_a_failing_session_ends_the_stream_instead_of_hanging(monkeypatch):
     with c.websocket_connect("/ws?personas=tag,fish&engine=eq") as ws:
         ev = ws.receive_json()
         assert ev["type"] == "error" and "unreachable" in ev["message"]
+
+
+def test_a_foreign_origin_cannot_open_the_socket():
+    from starlette.websockets import WebSocketDisconnect
+
+    c = TestClient(app)
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/ws?personas=tag,fish&engine=eq",
+                                 headers={"Origin": "http://evil.example"}) as ws:
+            ws.receive_json()
+    # The server's own page (TestClient serves on port 80) still connects.
+    with c.websocket_connect("/ws?personas=tag,fish&engine=eq&max_hands=1&delay=0",
+                             headers={"Origin": "http://localhost"}) as ws:
+        assert ws.receive_json()["type"] == "hand_start"
+
+
+def test_origin_allowlist():
+    from pokersim.server import origin_allowed
+
+    assert origin_allowed(None, 8000)
+    assert origin_allowed("http://localhost:8000", 8000)
+    assert origin_allowed("http://127.0.0.1:8000", 8000)
+    assert not origin_allowed("http://localhost:3000", 8000)          # another local app
+    assert not origin_allowed("http://evil.example:8000", 8000)       # DNS rebinding
+    assert not origin_allowed("null", 8000)
+    assert not origin_allowed("https://pokersim.example", 8000)
+
+
+def test_origin_allowlist_is_configurable(monkeypatch):
+    from pokersim.server import origin_allowed
+
+    monkeypatch.setenv("POKERSIM_ALLOWED_ORIGINS", "https://pokersim.example, https://b.example")
+    assert origin_allowed("https://pokersim.example", 8000)
+    assert not origin_allowed("https://c.example", 8000)
+
+
+def test_only_offered_engines_are_accepted(monkeypatch):
+    from pokersim.server import check_engines
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    ok = {"engine": "eq", "commentary": "template"}
+    check_engines(ok)
+    check_engines({**ok, "engine": "ollama:llama3.2:3b", "commentary": "ollama:llama3.1"})
+    check_engines({**ok, "engine": "react:ollama:qwen2.5"})
+    for bad in ("openai:gpt-4o", "groq:llama-3.3-70b-versatile", "groq:some-other-model", "ollama:", "bogus"):
+        with pytest.raises(ValueError):
+            check_engines({**ok, "engine": bad})
+    with pytest.raises(ValueError):
+        check_engines({**ok, "commentary": "openai:gpt-4o"})
+    monkeypatch.setenv("GROQ_API_KEY", "fake-key-not-used")
+    check_engines({**ok, "engine": "groq:llama-3.3-70b-versatile"})   # offered once the key is set
+
+
+def test_an_unoffered_engine_gets_an_error_event():
+    c = TestClient(app)
+    with c.websocket_connect("/ws?personas=tag,fish&engine=openai:gpt-4o") as ws:
+        ev = ws.receive_json()
+        assert ev["type"] == "error" and "not available" in ev["message"]

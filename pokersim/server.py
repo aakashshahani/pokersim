@@ -20,6 +20,7 @@ import random
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -77,6 +78,49 @@ def health() -> dict:
         if os.environ.get(f"{provider.upper()}_API_KEY"):
             hosted[provider] = offered
     return {"ollama": ollama, "models": models, "hosted": hosted}
+
+
+def _check_spec(spec: str, *, allow_react: bool) -> None:
+    """Accept only the engines the page offers: the free equity bots, a local Ollama
+    model, or one of the hosted models above whose API key is set. Anything else
+    (another provider, an arbitrary model id) is refused before a seat is built."""
+    if allow_react and spec.startswith("react:"):
+        spec = spec[len("react:"):]
+    provider, _, model = spec.partition(":")
+    if provider == "ollama" and model:
+        return
+    if model in _HOSTED_MODELS.get(provider, ()) and os.environ.get(f"{provider.upper()}_API_KEY"):
+        return
+    raise ValueError(f"engine not available: {spec}")
+
+
+def check_engines(cfg: dict) -> None:
+    """Raise ValueError unless the session's engine and commentary are on offer."""
+    if cfg["engine"] != "eq":
+        _check_spec(cfg["engine"], allow_react=True)
+    if cfg["commentary"] not in ("", "template"):
+        _check_spec(cfg["commentary"], allow_react=False)
+
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def origin_allowed(origin: str | None, server_port: int | None) -> bool:
+    """Cross-site WebSocket check. Browsers always send Origin on a WebSocket upgrade,
+    so a page on another site gets refused; clients that send none (scripts, tests)
+    are allowed. By default only this server's own localhost page is accepted; set
+    POKERSIM_ALLOWED_ORIGINS (comma-separated, e.g. https://example.com) to add more."""
+    if not origin:
+        return True
+    extra = {o.strip().rstrip("/") for o in os.environ.get("POKERSIM_ALLOWED_ORIGINS", "").split(",")}
+    if origin.rstrip("/") in extra - {""}:
+        return True
+    try:
+        u = urlsplit(origin)
+        port = u.port or {"http": 80, "https": 443}.get(u.scheme)
+    except ValueError:
+        return False
+    return u.scheme in ("http", "https") and u.hostname in _LOCAL_HOSTS and port == server_port
 
 
 def _build_seats(persona_keys, engine, memory, chat):
@@ -177,9 +221,14 @@ _parse_config = parse_config  # kept under the old name for callers and tests
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket) -> None:
+    server = sock.scope.get("server") or (None, None)
+    if not origin_allowed(sock.headers.get("origin"), server[1]):
+        await sock.close(code=1008)  # refused before the upgrade: a foreign page
+        return
     await sock.accept()
     try:
         cfg = _parse_config(sock.query_params)
+        check_engines(cfg)
     except ValueError as exc:
         await sock.send_json({"type": "error", "message": str(exc)})
         await sock.close(code=1008)  # policy violation: bad parameters
