@@ -183,7 +183,7 @@ button{font-family:inherit; cursor:pointer}
 </head>
 <body>
   <div id="top">
-    <div id="brand">poker<span>sim</span></div>
+    <div id="brand" role="heading" aria-level="1">poker<span>sim</span></div>
     <div id="hud">
       <div>Hand <b id="hHand">-</b></div>
       <div>Blinds <b id="hBlinds">-</b></div>
@@ -202,10 +202,10 @@ button{font-family:inherit; cursor:pointer}
       <div id="bets"></div>
       <div id="overlay"><div class="big" id="ovBig"></div><div class="sub" id="ovSub"></div></div>
       <div id="turn">
-        <div class="adv" id="turnAdv"></div>
+        <div class="adv" id="turnAdv" aria-live="polite"></div>
         <button class="bfold" id="bFold">Fold</button>
         <button class="bcall" id="bCall">Check</button>
-        <input id="raiseAmt" type="number"/>
+        <input id="raiseAmt" type="number" aria-label="Raise to (total chips)"/>
         <button class="braise" id="bRaise">Raise</button>
       </div>
     </div>
@@ -213,7 +213,7 @@ button{font-family:inherit; cursor:pointer}
     <div id="side">
       <div id="setup">
         <h2>Who plays the agents</h2>
-        <div class="fld"><label>Engine (the brain behind every seat)</label>
+        <div class="fld"><label for="engine">Engine (the brain behind every seat)</label>
           <select id="engine"></select></div>
         <div id="engStatus" class="status off"><span class="dot"></span><span id="engMsg">checking…</span></div>
 
@@ -223,12 +223,12 @@ button{font-family:inherit; cursor:pointer}
 
         <h2>Options</h2>
         <div class="grid2">
-          <div class="fld"><label>Stack</label><input id="stack" value="400"/></div>
-          <div class="fld"><label>Speed (s/action)</label><input id="delay" value="0.9"/></div>
+          <div class="fld"><label for="stack">Stack</label><input id="stack" value="400"/></div>
+          <div class="fld"><label for="delay">Speed (s/action)</label><input id="delay" value="0.9"/></div>
         </div>
         <div class="grid2">
-          <div class="fld"><label>Reveal cards</label><select id="reveal"><option value="1">Broadcast (show cards)</option><option value="0">Hidden</option></select></div>
-          <div class="fld"><label>Commentary</label><select id="commentary"></select></div>
+          <div class="fld"><label for="reveal">Reveal cards</label><select id="reveal"><option value="1">Broadcast (show cards)</option><option value="0">Hidden</option></select></div>
+          <div class="fld"><label for="commentary">Commentary</label><select id="commentary"></select></div>
         </div>
         <label class="chk"><input type="checkbox" id="human"/> I play a seat (you vs the AI, with a coach)</label>
         <label class="chk"><input type="checkbox" id="sound" checked/> Sound effects</label>
@@ -238,7 +238,7 @@ button{font-family:inherit; cursor:pointer}
       <div id="reopen">⚙ Change table setup</div>
       <div id="feedwrap">
         <div id="feedtabs"><div class="tab on" data-f="all">All</div><div class="tab" data-f="com">Commentary</div><div class="tab" data-f="act">Action</div></div>
-        <div id="feed"></div>
+        <div id="feed" role="log" aria-live="polite" aria-label="Table feed"></div>
       </div>
     </div>
   </div>
@@ -510,7 +510,7 @@ async function init(){
   const grid=$("#pgrid"), def=new Set(["tag","lag","maniac","fish","gto"]);
   for(const[k,info]of Object.entries(ps)){
     const c=document.createElement("div"); c.className="pcard"+(def.has(k)?" sel":""); c.dataset.key=k;
-    c.innerHTML=`<div class="pn">${emojiFor(info.name)} ${info.name}</div><div class="pb">${info.blurb}</div>`;
+    c.innerHTML=`<div class="pn">${emojiFor(info.name)} ${esc(info.name)}</div><div class="pb">${esc(info.blurb)}</div>`;
     c.onclick=()=>{c.classList.toggle("sel");updateSel();};
     grid.appendChild(c);
   }
@@ -524,14 +524,14 @@ async function init(){
     if(h.ollama){
       $("#engStatus").className="status on";
       $("#engMsg").textContent=`Ollama running · ${h.models.length} model(s) available`;
-      h.models.forEach(m=>{ eng.innerHTML+=`<option value="ollama:${m}">LLM · ${m} (local)</option>`; com.innerHTML+=`<option value="ollama:${m}">LLM · ${m}</option>`; });
+      h.models.forEach(m=>{ m=esc(m); eng.innerHTML+=`<option value="ollama:${m}">LLM · ${m} (local)</option>`; com.innerHTML+=`<option value="ollama:${m}">LLM · ${m}</option>`; });
     } else {
       $("#engStatus").className="status off";
       $("#engMsg").textContent="Ollama not running — start it to use local LLM players (free). Playing with math bots.";
     }
     // Hosted providers (Groq etc.) whose API key is set — bigger, stronger models.
     for(const[prov,models]of Object.entries(h.hosted||{})){
-      models.forEach(m=>{ eng.innerHTML+=`<option value="${prov}:${m}">LLM · ${m} (${prov})</option>`; com.innerHTML+=`<option value="${prov}:${m}">LLM · ${m} (${prov})</option>`; });
+      models.forEach(m=>{ m=esc(m); const p=esc(prov); eng.innerHTML+=`<option value="${p}:${m}">LLM · ${m} (${p})</option>`; com.innerHTML+=`<option value="${p}:${m}">LLM · ${m} (${p})</option>`; });
     }
   }catch(e){ $("#engMsg").textContent="status unavailable"; }
 }
