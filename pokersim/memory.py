@@ -53,9 +53,6 @@ class SeatStats:
         denom = self.postflop_passive
         return self.postflop_aggressive / denom if denom else float(self.postflop_aggressive)
 
-    def fold_pct(self) -> float:
-        return self.folds / self.decisions if self.decisions else 0.0
-
 
 @dataclass
 class TableMemory:

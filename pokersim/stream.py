@@ -13,6 +13,7 @@ shown-down cards are emitted, preserving the no-leak guarantee for a table with 
 
 from __future__ import annotations
 
+import random
 import time
 from collections.abc import Callable, Generator
 
@@ -57,13 +58,17 @@ def iter_hand(
     yield {"type": "hand_start", "hand": hand_number, "players": players,
            "button": hand._button_index(), "blinds": list(blinds), "pot": hand.pot}
 
-    yield from _equities(hand, reveal, equity_iters)  # preflop, all cards known
+    # The win% graphic is sampled from its own RNG seeded by the deal, so a replayed
+    # hand shows the same numbers.
+    eq_rng = random.Random(seed)
+    peak_pot = hand.pot
+    yield from _equities(hand, reveal, equity_iters, eq_rng)  # preflop, all cards known
     street = None
     while hand.running:
         if hand.street != street:
             street = hand.street
             yield {"type": "street", "street": street, "board": hand.board(), "pot": hand.pot}
-            yield from _equities(hand, reveal, equity_iters)  # win% shifts as the board fills in
+            yield from _equities(hand, reveal, equity_iters, eq_rng)  # win% shifts as the board fills in
         seat = hand.actor
         view = hand.build_view(seat)
         if coach is not None and hero is not None and seats[seat].name == hero:
@@ -82,10 +87,11 @@ def iter_hand(
         else:
             action = seats[seat].decide(view)
         hand.apply(action)
+        peak_pot = max(peak_pot, hand.pot)
         if memory is not None:
             memory.observe(view.seat_name, action, view)
         if action.type.value == "fold":
-            yield from _equities(hand, reveal, equity_iters)  # fewer players changes everyone's win%
+            yield from _equities(hand, reveal, equity_iters, eq_rng)  # fewer players changes everyone's win%
         yield {
             "type": "action",
             "seat": seat,
@@ -108,9 +114,14 @@ def iter_hand(
 
     payoffs = hand.payoffs()
     names = record["players"]
-    winner = names[max(range(len(payoffs)), key=lambda i: payoffs[i])]
     winners = [n for n, p in zip(names, payoffs, strict=True) if p > 0]
-    pot_won = sum(-p for p in payoffs if p < 0)
+    if winners:
+        winner = names[max(range(len(payoffs)), key=lambda i: payoffs[i])]
+        pot_won = sum(-p for p in payoffs if p < 0)
+    else:
+        # A chop where everyone got their own chips back: no single winner, and the
+        # pot that was split is what had gone in, not the zero anyone netted.
+        winner, winners, pot_won = None, record["at_showdown"] or list(names), peak_pot
     yield {"type": "result", "payoffs": payoffs, "winner": winner, "winners": winners,
            "winning_hand": _winning_hand(record), "pot": pot_won,
            "final_stacks": hand.final_stacks()}
@@ -152,7 +163,7 @@ def _short(hand: PokerHand, seat: int):
     return [_card(c) for c in hand.state.hole_cards[seat]]
 
 
-def _equities(hand: PokerHand, reveal: bool, iters: int = 500):
+def _equities(hand: PokerHand, reveal: bool, iters: int = 500, rng: random.Random | None = None):
     """In broadcast mode, yield each live player's true win% given all known cards."""
     if not reveal:
         return
@@ -161,7 +172,7 @@ def _equities(hand: PokerHand, reveal: bool, iters: int = 500):
         return
     from .tools import exact_equities
     holes = [_short(hand, i) for i in active]
-    eqs = exact_equities(holes, hand.board(), iters=iters)
+    eqs = exact_equities(holes, hand.board(), iters=iters, rng=rng)
     yield {"type": "equities",
            "equities": {hand.names[active[j]]: round(eqs[j] * 100) for j in range(len(active))}}
 

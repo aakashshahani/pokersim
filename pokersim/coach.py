@@ -32,9 +32,6 @@ class Advice:
     recommended: Action
     rationale: str
 
-    def headline(self) -> str:
-        return f"Coach: {self.rationale}"
-
 
 class TemplateCoach:
     """Free, deterministic advice straight from the equity and pot-odds tools."""

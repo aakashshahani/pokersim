@@ -43,3 +43,38 @@ def test_action_events_carry_reasoning_and_running_pot():
     for a in actions:
         assert "reasoning" in a and "pot" in a and "stacks" in a
         assert a["pot"] >= 0
+
+
+class _Caller:
+    """Checks or calls every decision, so the hand goes to showdown."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def decide(self, view):
+        from pokersim import Action, ActionType
+        return Action(ActionType.CHECK_CALL)
+
+
+def test_a_chopped_pot_has_no_single_winner():
+    from pokersim.stream import iter_hand
+
+    events = list(iter_hand([_Caller("A"), _Caller("B")], [100, 100], (1, 2), seed=65, equity_iters=50))
+    result = next(e for e in events if e["type"] == "result")
+    assert result["payoffs"] == [0, 0]                 # seed 65 splits the pot
+    assert result["winner"] is None and result["winners"] == ["A", "B"]
+    assert result["pot"] == 4                          # both blinds, called: 2 + 2
+
+
+def test_win_percentages_replay_identically_for_the_same_seed():
+    from pokersim.stream import iter_hand
+
+    def equities():
+        evs = iter_hand([_Caller("A"), _Caller("B"), _Caller("C")], [100] * 3, (1, 2), seed=11,
+                        equity_iters=60)
+        return [e["equities"] for e in evs if e["type"] == "equities"]
+
+    random.seed(1)
+    first = equities()
+    random.seed(2)                                    # the global RNG must not matter
+    assert first and equities() == first

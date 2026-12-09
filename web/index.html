@@ -465,7 +465,7 @@ function handle(ev){
       flyChip($("#pot"),pods[w],"g"); flyChip($("#pot"),pods[w],"g");}});
     ev.final_stacks.forEach((s,i)=>{const nm=order[i],pp=pod(nm); if(pp){pp.querySelector(".stk").textContent=s.toLocaleString(); if(s===0)pp.classList.add("out");}});
     setPot(0);
-    log("res",`${esc(ev.winner)} wins${ev.winning_hand?" with "+esc(ev.winning_hand):""} (+${Math.max(...ev.payoffs)})`);
+    log("res",ev.winner==null?`Split pot: ${ev.winners.map(esc).join(", ")}`:`${esc(ev.winner)} wins${ev.winning_hand?" with "+esc(ev.winning_hand):""} (+${Math.max(...ev.payoffs)})`);
     setTimeout(()=>$$(".pod.winner").forEach(p=>{p.classList.remove("winner");p.querySelector(".winlabel").classList.remove("show");}),1800);
   }
   else if(ev.type==="commentary"){
