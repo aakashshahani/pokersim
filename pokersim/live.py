@@ -56,7 +56,7 @@ def equity_seats(persona_keys: list[str], memory: TableMemory | None, iters: int
 def parse_human_action(msg: Mapping | None, legal: LegalActions) -> Action | None:
     """Turn a click from the page into a legal Action, or None if it isn't one.
     Raise sizes are clamped into the legal range rather than trusted."""
-    if not msg:
+    if not isinstance(msg, Mapping):   # None, or junk like [1, 2] from the socket
         return None
     a = str(msg.get("action", "")).lower()
     if a == "fold" and legal.can_fold:
@@ -66,7 +66,7 @@ def parse_human_action(msg: Mapping | None, legal: LegalActions) -> Action | Non
     if a == "raise" and legal.can_raise:
         try:
             amt = int(msg.get("amount", legal.min_raise_to))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # junk, NaN or Infinity
             amt = legal.min_raise_to
         return Action(ActionType.RAISE, max(legal.min_raise_to, min(legal.max_raise_to, amt)))
     return None

@@ -168,6 +168,16 @@ def _wait_for_human(human_actions: queue.Queue, stop: threading.Event) -> dict |
     return None
 
 
+def _drain(human_actions: queue.Queue) -> None:
+    """Throw away clicks sent while it wasn't the human's turn, so a stale or
+    double-clicked move can't answer the next prompt."""
+    while True:
+        try:
+            human_actions.get_nowait()
+        except queue.Empty:
+            return
+
+
 def _run_session(cfg: dict, emit, stop, human_actions=None) -> None:
     """Play a session in a worker thread. Always ends the stream: if the game
     fails (an LLM seat's network error, a bad engine spec, …) the browser gets an
@@ -202,6 +212,8 @@ def _play_session(cfg: dict, emit, stop, human_actions=None) -> None:
             except StopIteration:
                 break
             reply = None
+            if event["type"] == "your_turn":
+                _drain(human_actions)
             emit(event)
             if event["type"] == "your_turn":
                 reply = _wait_for_human(human_actions, stop)
@@ -236,7 +248,7 @@ async def ws(sock: WebSocket) -> None:
 
     loop = asyncio.get_running_loop()
     outgoing: asyncio.Queue = asyncio.Queue()
-    human_actions: queue.Queue = queue.Queue()   # thread-safe; browser -> game thread
+    human_actions: queue.Queue = queue.Queue(maxsize=8)  # thread-safe; browser -> game thread
     stop = threading.Event()                      # tells the game thread to quit
 
     def emit(event: dict) -> None:
@@ -249,7 +261,11 @@ async def ws(sock: WebSocket) -> None:
         # If a human is playing, forward their action clicks to the game thread.
         try:
             while True:
-                human_actions.put(await sock.receive_json())
+                msg = await sock.receive_json()
+                try:
+                    human_actions.put_nowait(msg)
+                except queue.Full:
+                    pass  # a flood of clicks: only the next prompt's answer matters
         except Exception:
             pass
 

@@ -44,6 +44,10 @@ def _terminal_prompt(view: SeatView) -> Action:
             return Action(ActionType.CHECK_CALL)
         if choice.startswith("r") and legal.can_raise:
             parts = choice.split()
-            amount = int(parts[1]) if len(parts) > 1 else legal.min_raise_to
-            return Action(ActionType.RAISE, amount)
+            try:
+                amount = int(parts[1]) if len(parts) > 1 else legal.min_raise_to
+            except ValueError:
+                print("  that isn't a number")
+                continue
+            return Action(ActionType.RAISE, max(legal.min_raise_to, min(legal.max_raise_to, amount)))
         print("  invalid — try again")

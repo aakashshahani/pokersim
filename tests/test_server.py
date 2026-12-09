@@ -139,3 +139,49 @@ def test_an_unoffered_engine_gets_an_error_event():
     with c.websocket_connect("/ws?personas=tag,fish&engine=openai:gpt-4o") as ws:
         ev = ws.receive_json()
         assert ev["type"] == "error" and "not available" in ev["message"]
+
+
+def test_a_stale_click_does_not_answer_the_next_prompt(monkeypatch):
+    import queue
+    import threading
+
+    import pokersim.server as server
+
+    q = queue.Queue()
+    q.put({"action": "fold"})                  # sent before the prompt, e.g. a double click
+    seen = []
+
+    def fake_session(*a, **k):
+        yield {"type": "your_turn"}
+        seen.append("asked")
+
+    server._drain(q)
+    assert q.empty()
+    # And the session loop drains right before it prompts: the stale fold is gone, so the
+    # wait sees only what arrives afterwards (here: nothing, then the stop flag).
+    q.put({"action": "fold"})
+    stop = threading.Event()
+    emitted = []
+
+    def emit(ev):
+        emitted.append(ev)
+        if ev["type"] == "your_turn":
+            stop.set()
+
+    monkeypatch.setattr(server, "iter_session", lambda *a, **k: fake_session())
+    server._play_session({"personas": ["tag"], "engine": "eq", "stack": 100, "max_hands": 1, "seed": 0,
+                          "reveal": True, "commentary": "template", "human": True, "delay": 0,
+                          "hand_pause": 0}, emit, stop, q)
+    assert emitted == [{"type": "your_turn"}] and seen == [] and q.empty()
+
+
+def test_terminal_prompt_reasks_on_a_bad_amount(monkeypatch):
+    from pokersim import ActionType
+    from pokersim.engine import PokerHand
+    from pokersim.seats.human import _terminal_prompt
+
+    answers = iter(["r lots", "r 999999"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    view = PokerHand([200, 200, 200]).build_view(0)
+    action = _terminal_prompt(view)
+    assert action.type is ActionType.RAISE and action.amount == view.legal.max_raise_to

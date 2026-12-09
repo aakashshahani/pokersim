@@ -108,3 +108,12 @@ def test_core_imports_without_langgraph(module):
     code = (f"import sys, {module}; "
             "assert not any(m.startswith('langgraph') for m in sys.modules), 'langgraph imported'")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_junk_from_the_socket_is_not_a_move():
+    legal = _legal()
+    assert parse_human_action([1, 2], legal) is None
+    assert parse_human_action("fold", legal) is None
+    assert parse_human_action(7, legal) is None
+    assert parse_human_action({"action": "raise", "amount": float("inf")}, legal).amount == 8
+    assert parse_human_action({"action": "raise", "amount": float("nan")}, legal).amount == 8
