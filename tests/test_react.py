@@ -58,3 +58,34 @@ def test_reads_tool_uses_memory_when_present():
         '{"tool": "reads"}', '{"action": "fold"}']), iters=50, memory=mem)
     seat.decide(_view())
     assert seat.n_tool_calls == 1
+
+
+import pytest  # noqa: E402
+
+from pokersim.agents.llm_agent import LLMSeat  # noqa: E402
+
+
+@pytest.mark.parametrize("reply", ["5", "null", '"hi"', "[1]", "true"])
+@pytest.mark.parametrize("make", [
+    lambda c: ToolCallingSeat("react", c, iters=50),
+    lambda c: LLMSeat("plain", c, iters=50),
+])
+def test_a_reply_that_is_not_an_object_falls_back_instead_of_crashing(make, reply):
+    view = _view()
+    seat = make(_ScriptedClient([reply]))
+    action = seat.decide(view)
+    assert action.type in (ActionType.FOLD, ActionType.CHECK_CALL)   # the safe default
+    assert seat.n_fallbacks == 1
+
+
+@pytest.mark.parametrize("reply", ['{"action": "raise", "amount": Infinity}',
+                                   '{"action": "raise", "amount": 1e999}',
+                                   '{"action": "raise", "amount": NaN}'])
+@pytest.mark.parametrize("make", [
+    lambda c: ToolCallingSeat("react", c, iters=50),
+    lambda c: LLMSeat("plain", c, iters=50),
+])
+def test_a_non_finite_raise_amount_becomes_the_minimum_raise(make, reply):
+    view = _view()
+    action = make(_ScriptedClient([reply])).decide(view)
+    assert action.type is ActionType.RAISE and action.amount == view.legal.min_raise_to

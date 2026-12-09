@@ -156,7 +156,7 @@ class LLMSeat(Seat):
         if kind == "raise" and legal.can_raise:
             try:
                 amount = int(decision.get("amount"))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # missing, junk, NaN or Infinity
                 amount = legal.min_raise_to
             amount = max(legal.min_raise_to, min(legal.max_raise_to, amount))  # clamp
             return Action(ActionType.RAISE, amount)
@@ -176,10 +176,17 @@ def _safe_default(view: SeatView) -> Action:
 def _extract_json(text: str) -> dict:
     """Parse a JSON object, tolerating models that wrap it in prose or code fences."""
     try:
-        return json.loads(text)
+        return _as_object(json.loads(text))
     except json.JSONDecodeError:
         pass
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
         raise ValueError(f"no JSON object found in model output: {text!r}")
-    return json.loads(match.group(0))
+    return _as_object(json.loads(match.group(0)))
+
+
+def _as_object(value) -> dict:
+    """A reply has to be a JSON object; a bare number, string, list or null is not a move."""
+    if not isinstance(value, dict):
+        raise ValueError(f"expected a JSON object, got {type(value).__name__}")
+    return value
