@@ -95,8 +95,9 @@ You don't need to know poker to follow this. The few ideas that matter:
   humans, scripted bots, free equity bots, and LLM agents are interchangeable. AI vs AI,
   human vs AI, and mixed tables are the same table with different seats.
 - **Gives agents real tools.** A Monte Carlo equity calculator and a pot-odds calculator,
-  both pure Python. LLM agents get the numbers in their prompt and every action they
-  return is validated and clamped to a legal move, so a model can never break the game.
+  both pure Python. The plain LLM seat gets the numbers in its prompt, the ReAct agent calls
+  the tools itself, and every action either returns is validated and clamped to a legal
+  move, so a model can never break the game.
 - **Has personalities that adapt.** Fifteen personas (tight-aggressive, maniac, calling
   station, exploiter, trickster, and more), structured opponent memory that builds reads
   from public actions, a tilt mechanism, and a table-talk channel the agents banter
@@ -181,30 +182,37 @@ Fold / Call / Raise (the game streams over a bidirectional WebSocket).
 
 ## Findings
 
-**Which poker strategy dominates?** An Elo ladder over 1,200 hands of the equity bots
-(computed in seconds, for free):
+**How do the equity-bot settings rank?** An Elo ladder over 1,200 hands of the equity bots,
+free to run (about 5 minutes on my laptop). This is the exact command, with the script's
+defaults (seed 0, 400-chip stacks reset every hand):
+
+```bash
+python scripts/elo.py --hands 1200 tag nit gto lag maniac herocaller fish passive
+```
 
 ```
-agent                  Elo       net
-The Rock (tight-agg)  1602   +17,261
-The Nit  (ultra-tight)1571    +6,970
-The Solver (balanced) 1503    +4,228
-The Shark (loose-agg) 1503    +7,371
-The Maniac            1490    -4,953
-The Hero Caller       1482   -19,854
-The Fish              1461   -10,561
-The Calling Station   1387      -462
+agent                     Elo      net    bb/100
+------------------------------------------------
+The Nit                  1617    -1166     -48.6
+The Shark                1550    48989    2041.2
+The Solver               1531   -23939    -997.5
+The Rock                 1516    17672     736.3
+The Maniac               1479   -18290    -762.1
+The Fish                 1470    -5584    -232.7
+The Hero Caller          1429    -5428    -226.2
+The Calling Station      1406   -12254    -510.6
 ```
 
 (Every name here is the same equity bot with its looseness and aggression dials set
 differently; "The Solver" is the balanced setting, not a game-theory solver.)
 
-Tight, disciplined play dominates and the loose, passive callers bleed chips, which is
-*correct poker*. A separate 3,200-hand run with confidence intervals shows the same
-thing: the tightest player is significantly ahead of break-even and the loose players
-(Maniac, Fish, Calling Station) are significantly behind, while the middle of the pack
-stays inside the error bars at this sample. Because the bots are free and deterministic,
-you can scale to tens of thousands of hands for tighter intervals at no cost.
+Elo and net chips disagree, which is why I show both. Elo scores each hand as head-to-head
+results (who finished ahead of whom) and ignores how big the win was, while net chips counts
+only size. The Nit rates highest but ends slightly down on chips. The Shark wins by far the
+most chips and is second in Elo. The Solver is third in Elo and the second biggest loser.
+The Calling Station and The Hero Caller are at the bottom of the ladder. This is one seed,
+so treat the close ratings in the middle as ties; the bots are free and deterministic, so
+more hands or more seeds cost only time.
 
 **Does the platform generalize past poker?** Yes, and it is checked against known theory.
 `pokersim/envs/auction.py` is a sealed-bid auction scored by the same Elo/reproducible-run

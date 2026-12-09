@@ -70,8 +70,9 @@ original.
   *recovers known game theory* (truthful bidding wins a second-price auction, shading wins a
   first-price one), which is the evidence that this is a platform, not just a poker bot.
 
-## Known limitations (see the README audit for the full list)
+## Known limitations (the README's "Things that went wrong" has more)
 
 The equity bots play sound fundamentals but are not solvers; rigorous LLM-vs-LLM benchmarking
-is impractical on free API tiers; and the coach/interactive play currently lives in the
-terminal, not the browser. These are documented, not hidden.
+is impractical on free API tiers; and the browser site runs only the free equity bots (LLM
+seats and LLM commentary need the local server). The coach and a human seat work in both the
+browser and the terminal.
