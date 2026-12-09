@@ -60,3 +60,13 @@ def test_a_hands_update_does_not_depend_on_player_order():
         e.update_hand({n: results[n] for n in order})
         outcomes.add(tuple(round(e.rating[n], 9) for n in sorted(results)))
     assert len(outcomes) == 1
+
+
+def test_an_update_moves_ratings_by_exactly_k_times_the_surprise():
+    elo = Elo(["a", "b"], k=6.0)
+    elo.update_hand({"a": 10, "b": -10})
+    assert elo.rating["a"] == 1503.0 and elo.rating["b"] == 1497.0   # 6 * (1 - 0.5)
+    elo.update_hand({"a": 10, "b": -10})
+    expected = 1.0 / (1.0 + 10 ** ((1497.0 - 1503.0) / 400.0))
+    assert elo.rating["a"] == 1503.0 + 6.0 * (1 - expected)
+    assert elo.rating["b"] == 1497.0 - 6.0 * (1 - expected)

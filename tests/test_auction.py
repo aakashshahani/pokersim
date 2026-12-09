@@ -55,3 +55,16 @@ def test_adaptive_bidder_learns_to_shade_in_first_price():
     field = [learner, LinearBidder("rival1", 0.7), LinearBidder("rival2", 0.6)]
     run_auction(field, 12000, mechanism="first", seed=3)
     assert learner.shade < 0.9   # it discovered shading pays, without any theory told to it
+
+
+def test_first_price_best_response_is_near_the_equilibrium_shade():
+    # Against two rivals playing the equilibrium, the most profitable fixed shade for a
+    # third bidder is (n-1)/n = 2/3 of its value; truthful and over-shaded both do worse.
+    shades = [0.40, 0.50, 0.60, 2 / 3, 0.75, 0.85, 1.00]
+    profit = {}
+    for s in shades:
+        field = [LinearBidder("me", s), EquilibriumBidder("r1"), EquilibriumBidder("r2")]
+        profit[s] = run_auction(field, 20_000, mechanism="first", seed=3)["me"]
+    best = max(profit, key=profit.get)
+    assert abs(best - 2 / 3) <= 0.09, profit
+    assert profit[1.00] < profit[best] and profit[0.40] < profit[best]

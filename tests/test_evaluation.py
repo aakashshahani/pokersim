@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from pokersim import PlayerResult, format_results, run_match
 from pokersim.agents import EquitySeat
 from pokersim.seats import RandomSeat
@@ -97,3 +99,35 @@ def test_gauntlet_does_not_call_noise_a_win(monkeypatch, capsys):
     mod.main()
     last = capsys.readouterr().out.strip().splitlines()[-1]
     assert "no significant difference" in last and "beats" not in last and "loses to" not in last
+
+
+def test_ci95_is_1_96_standard_errors_in_bb_per_100():
+    from types import SimpleNamespace
+
+    from pokersim.evaluation import _summarize
+
+    blocks = [10, -10, 20, 0]                    # mean 5, sample variance 500/3
+    r = _summarize(SimpleNamespace(name="p"), blocks, bb=2, block_size=1)
+    sem = (500 / 3) ** 0.5 / 4 ** 0.5
+    assert r.bb_per_100 == 250.0                 # 5 chips/hand = 2.5 bb/hand
+    assert r.ci95 == pytest.approx(1.96 * sem / 2 * 100)
+
+
+def test_duplicate_mode_replays_each_deck_once_per_seat_rotation(monkeypatch):
+    from types import SimpleNamespace
+
+    import pokersim.evaluation as evaluation
+
+    calls = []
+
+    def fake_hand(lineup, stacks, blinds, *, seed, **_):
+        calls.append(([p.name for p in lineup], seed))
+        return SimpleNamespace(payoffs=[3, -1, -2])   # the deck favours seat 0
+
+    monkeypatch.setattr(evaluation, "_run_hand_graph", lambda: fake_hand)
+    players = [SimpleNamespace(name=n) for n in "ABC"]
+    results = evaluation.run_match(players, 2, seed=7, duplicate=True)
+    assert calls == [(["A", "B", "C"], 7), (["B", "C", "A"], 7), (["C", "A", "B"], 7),
+                     (["A", "B", "C"], 8), (["B", "C", "A"], 8), (["C", "A", "B"], 8)]
+    # Every player sat in every seat of every deck, so the deck's bias cancels out.
+    assert all(r.total_net == 0 and r.hands == 6 for r in results)
