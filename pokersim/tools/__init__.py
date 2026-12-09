@@ -7,7 +7,7 @@ to do with them, never to compute them itself.
 """
 
 from .equity import exact_equities, monte_carlo_equity, range_equity
-from .pot_odds import pot_odds, required_equity
+from .pot_odds import call_price, pot_odds, required_equity
 
 __all__ = ["monte_carlo_equity", "exact_equities", "range_equity",
-           "pot_odds", "required_equity"]
+           "pot_odds", "required_equity", "call_price"]

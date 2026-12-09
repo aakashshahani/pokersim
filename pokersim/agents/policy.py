@@ -15,7 +15,7 @@ from __future__ import annotations
 import random
 
 from ..seats.base import Seat
-from ..tools import monte_carlo_equity, range_equity, required_equity
+from ..tools import call_price, monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
 from .ranges import estimate_opponent_ranges
 
@@ -84,7 +84,7 @@ class EquitySeat(Seat):
         bet_bar = 0.60 - 0.15 * self.aggression     # bet a checked pot above this
 
         if legal.to_call > 0:
-            req = required_equity(legal.to_call, view.pot)
+            req = call_price(view)
             if equity >= req:
                 if equity >= value_bar and legal.can_raise:
                     return self._sized_raise(view)

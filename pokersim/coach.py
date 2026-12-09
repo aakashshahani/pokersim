@@ -17,7 +17,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from .tools import monte_carlo_equity, required_equity
+from .tools import call_price, monte_carlo_equity
 from .types import Action, ActionType, SeatView
 
 # Thresholds for turning equity into a recommendation, mirroring EquitySeat.
@@ -51,7 +51,7 @@ class TemplateCoach:
         equity = monte_carlo_equity(view.hole_cards, view.board, n_opp, self.iters, self._rng)
 
         if legal.to_call > 0:
-            req = required_equity(legal.to_call, view.pot)
+            req = call_price(view)
             if equity >= req:
                 if equity >= _VALUE_BAR and legal.can_raise:
                     rec = Action(ActionType.RAISE, legal.min_raise_to)

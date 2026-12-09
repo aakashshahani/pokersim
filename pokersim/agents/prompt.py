@@ -45,9 +45,9 @@ def render_view(
         basis = "opponents' likely hands" if view.board else f"{len(opponents)} opponent(s)"
         lines.append(f"Tool: estimated equity vs {basis} = {equity:.1%}")
         if legal.to_call > 0:
-            from ..tools import required_equity
+            from ..tools import call_price
 
-            req = required_equity(legal.to_call, view.pot)
+            req = call_price(view)
             lines.append(f"Tool: pot odds require {req:.1%} equity to call profitably")
 
     if status:

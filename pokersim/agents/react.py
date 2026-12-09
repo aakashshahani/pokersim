@@ -22,7 +22,7 @@ import random
 import re
 
 from ..seats.base import Seat
-from ..tools import monte_carlo_equity, range_equity, required_equity
+from ..tools import call_price, monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
 from .llm import LLMClient
 from .prompt import render_view
@@ -110,7 +110,7 @@ class ToolCallingSeat(Seat):
         if tool == "pot_odds":
             if view.legal.to_call <= 0:
                 return "there is nothing to call; checking is free"
-            return f"you need at least {required_equity(view.legal.to_call, view.pot):.0%} equity to call profitably"
+            return f"you need at least {call_price(view):.0%} equity to call profitably"
         if tool == "reads":
             if self.memory is not None:
                 return self.memory.read_opponents(view.seat_name, view.opponent_names()) or "no reads yet"

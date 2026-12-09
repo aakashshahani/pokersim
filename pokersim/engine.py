@@ -128,7 +128,8 @@ class PokerHand:
         st = self.state
         seat = st.actor_index
         assert seat is not None, "no actor to move"
-        to_call = max(st.bets) - st.bets[seat]
+        # A short stack can only call off what it has left.
+        to_call = min(max(st.bets) - st.bets[seat], st.stacks[seat])
         can_raise = st.can_complete_bet_or_raise_to()
         return LegalActions(
             can_fold=st.can_fold(),

@@ -87,3 +87,28 @@ def test_multiway_chop_splits_the_pot_by_player_count():
                               rng=random.Random(0)) == pytest.approx(0.25)
     assert range_equity(["2c", "3d"], board, [0.5, 0.5], iters=50,
                         rng=random.Random(0)) == pytest.approx(1 / 3)
+
+
+def test_a_short_stack_calls_only_what_it_has_and_prices_only_the_pot_it_can_win():
+    from pokersim import Action, ActionType
+    from pokersim.engine import PokerHand
+    from pokersim.tools import call_price
+
+    h = PokerHand([1000, 40, 1000], (1, 2), seed=2)
+    h.apply(Action(ActionType.RAISE, 300))       # a big raise
+    h.apply(Action(ActionType.CHECK_CALL))       # and a call
+    v = h.build_view(h.actor)                     # the big blind: 2 in, 38 behind
+    assert v.stacks[v.seat_index] == 38 and v.pot == 602
+    assert v.legal.to_call == 38                  # was 298, more than the whole stack
+    # Main pot it can win: 40 from each of three players = 120, costing 38 more.
+    assert call_price(v) == pytest.approx(38 / 120)
+
+
+def test_call_price_matches_plain_pot_odds_when_stacks_are_deep():
+    from pokersim.engine import PokerHand
+    from pokersim.tools import call_price, required_equity
+
+    h = PokerHand([200, 200, 200])
+    v = h.build_view(h.actor)
+    assert call_price(v) == pytest.approx(required_equity(v.legal.to_call, v.pot))
+    assert call_price(v) > 0
