@@ -1,4 +1,2 @@
-pokerkit>=0.7,<0.8
-treys>=0.1.8
-langgraph>=0.2
-pytest>=8
+# Same as: pip install -e ".[web,dev]"  (the package, the web table, and test tools)
+-e .[web,dev]

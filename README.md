@@ -132,7 +132,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 ```bash
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
-pip install -r requirements.txt
+pip install -e ".[web,dev]"       # the package, the web table, and the test tools
 pytest -q                         # 108 tests, 91% coverage
 ```
 

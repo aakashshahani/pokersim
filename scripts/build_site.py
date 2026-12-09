@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -25,7 +26,16 @@ OUT = ROOT / "site_dist"
 # The engine's two dependencies, both pure-Python and MIT-licensed. They're bundled
 # into the site rather than installed from PyPI on every visit, so the page doesn't
 # depend on PyPI being up (or on not being rate-limited by it) and loads faster.
-BUNDLED = ["pokerkit==0.7.3", "treys==0.1.8"]
+# The versions come from the exact pins in pyproject.toml, the ones the tests run on.
+BUNDLED_PACKAGES = ("pokerkit", "treys")
+
+
+def bundled_pins() -> list[str]:
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = [d.replace(" ", "") for d in deps if d.split("==")[0].strip() in BUNDLED_PACKAGES]
+    if len(pins) != len(BUNDLED_PACKAGES) or not all("==" in p for p in pins):
+        raise SystemExit(f"pyproject.toml must pin {', '.join(BUNDLED_PACKAGES)} exactly (==), got {pins}")
+    return pins
 
 # The server needs FastAPI, which the browser doesn't have; nothing else is excluded
 # (LangGraph-based modules are only imported on demand and never are in the browser).
@@ -86,7 +96,7 @@ def _bundle_wheels(z: zipfile.ZipFile) -> None:
     """Copy the dependencies' packages (and their licence files) into the zip."""
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, "-m", "pip", "download", "--quiet", "--no-deps",
-                        "--only-binary=:all:", "-d", tmp, *BUNDLED], check=True)
+                        "--only-binary=:all:", "-d", tmp, *bundled_pins()], check=True)
         for wheel in sorted(Path(tmp).glob("*.whl")):
             with zipfile.ZipFile(wheel) as w:
                 for name in w.namelist():

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -24,18 +27,39 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
+        timeout-minutes: 5
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest-cov ruff pip-audit
-          # the web table's tests (tests/test_server.py) need FastAPI + its test client
-          pip install "fastapi>=0.110" httpx
+          # the same command as the README's quick start: the package, the web table, test tools
+          pip install -e ".[web,dev]"
       - name: Lint
+        timeout-minutes: 2
         run: ruff check .
       - name: Tests with coverage
+        timeout-minutes: 10
         run: pytest -q --cov=pokersim --cov-report=term --cov-fail-under=88
       - name: Known vulnerabilities in dependencies
-        run: pip-audit -r requirements.txt
-      - name: The static site builds
+        timeout-minutes: 5
+        # everything installed above, including FastAPI, uvicorn and httpx (not just the core)
+        run: pip-audit --skip-editable
+      - name: The static site builds and its bundle plays a hand
+        timeout-minutes: 5
         run: |
           python scripts/build_site.py
           python -c "import zipfile; n = zipfile.ZipFile('site_dist/pokersim.zip').namelist(); assert 'pokersim/browser.py' in n and 'pokerkit/__init__.py' in n and 'pokersim/server.py' not in n"
+          # Unzip the bundle and play a hand from it alone (-S: no site-packages), the way Pyodide will.
+          python -S - <<'PY'
+          import sys, tempfile, zipfile
+          d = tempfile.mkdtemp()
+          zipfile.ZipFile("site_dist/pokersim.zip").extractall(d)
+          sys.path.insert(0, d)
+          from pokersim.browser import BrowserSession
+          s, types = BrowserSession({"personas": "tag,fish", "stack": "100", "max_hands": "1"}), []
+          while True:
+              r = s.advance()
+              types += [e["type"] for e in r["events"]]
+              if r["waiting"] == "done":
+                  break
+          assert "hand_start" in types and "result" in types, types
+          print("bundle played a hand:", len(types), "events")
+          PY
