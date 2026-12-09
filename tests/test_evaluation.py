@@ -59,3 +59,41 @@ def test_format_results_renders_a_table():
     assert "bb/100" in text and "95% CI" in text
     for r in results:
         assert r.name in text
+
+
+def test_verdict_names_a_winner_only_when_significant_and_reliable():
+    from pokersim.evaluation import PlayerResult, verdict
+
+    noisy = PlayerResult("llm", 60, 10, bb_per_100=5.0, ci95=300.0, legality_rate=1.0)
+    assert "no significant difference" in verdict(noisy) and "beats" not in verdict(noisy)
+    limited = PlayerResult("llm", 60, 900, bb_per_100=80.0, ci95=10.0, legality_rate=0.5)
+    assert "unreliable" in verdict(limited) and "beats" not in verdict(limited)
+    assert "beats the field" in verdict(PlayerResult("a", 600, 900, 80.0, 10.0, 1.0))
+    assert "loses to the field" in verdict(PlayerResult("a", 600, -900, -80.0, 10.0, None))
+
+
+def test_a_single_block_is_never_significant():
+    from pokersim.agents import EquitySeat
+    from pokersim.evaluation import run_match
+
+    players = [EquitySeat(f"p{i}", iters=30, rng=random.Random(i)) for i in range(2)]
+    results = run_match(players, 1, stack=100, seed=0, duplicate=False)
+    assert all(not r.significant() for r in results)
+
+
+def test_gauntlet_does_not_call_noise_a_win(monkeypatch, capsys):
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    from pokersim.agents.llm import LLMClient
+
+    monkeypatch.setattr(LLMClient, "chat", lambda self, system, user, **k: '{"action": "check_call"}')
+    path = Path(__file__).resolve().parent.parent / "scripts" / "gauntlet.py"
+    spec = importlib.util.spec_from_file_location("gauntlet_script", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(sys, "argv", ["gauntlet.py", "--model", "ollama:fake", "--hands", "1", "--baselines", "1"])
+    mod.main()
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    assert "no significant difference" in last and "beats" not in last and "loses to" not in last

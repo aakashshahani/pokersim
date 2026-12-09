@@ -27,7 +27,7 @@ import argparse  # noqa: E402
 
 from pokersim.agents import EquitySeat, LLMSeat  # noqa: E402
 from pokersim.agents.llm import PROVIDERS, LLMClient, LLMConfig  # noqa: E402
-from pokersim.evaluation import format_results, run_match  # noqa: E402
+from pokersim.evaluation import format_results, run_match, verdict  # noqa: E402
 from pokersim.personas import get  # noqa: E402
 
 
@@ -62,9 +62,7 @@ def main():
     results = run_match(players, args.hands, stack=args.stack, seed=args.seed, duplicate=True)
     print(format_results(results))
     ch = next(r for r in results if r.name == challenger.name)
-    verdict = "beats" if ch.bb_per_100 > 0 else "loses to"
-    print(f"\n=> {challenger.name} {verdict} the eq field at {ch.bb_per_100:+.1f} bb/100 "
-          f"(+/- {ch.ci95:.1f}), legal actions {ch.legality_rate:.0%}")
+    print(f"\n=> {verdict(ch, 'the eq field')}; legal actions {ch.legality_rate:.0%}")
 
 
 if __name__ == "__main__":

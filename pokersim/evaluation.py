@@ -18,6 +18,7 @@ sample and the statistics are clean. Everything is seeded and reproducible.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .seats.base import Seat
@@ -96,12 +97,24 @@ def _summarize(player: Seat, blocks: list[int], bb: int, block_size: int) -> Pla
         mean_block = total / nb
         var = sum((x - mean_block) ** 2 for x in blocks) / (nb - 1)
         sem_block = (var ** 0.5) / (nb ** 0.5)
+        ci95 = 1.96 * (sem_block / block_size) / bb * 100
     else:
-        sem_block = 0.0
-    ci95 = 1.96 * (sem_block / block_size) / bb * 100
+        ci95 = math.inf   # one block has no spread to measure: nothing is significant
 
     legality = player.legality_rate() if hasattr(player, "legality_rate") else None
     return PlayerResult(player.name, total_hands, total, bb100, ci95, legality)
+
+
+def verdict(r: PlayerResult, field: str = "the field") -> str:
+    """One honest sentence about a result: a winner or loser only when the interval
+    excludes break-even and the seat actually played (not rate-limited into folds)."""
+    if not r.reliable():
+        return f"{r.name}: unreliable (rate-limited), {r.legality_rate:.0%} legal actions; ignore this run"
+    if not r.significant():
+        return (f"{r.name}: no significant difference from {field} "
+                f"({r.bb_per_100:+.1f} bb/100, +/- {r.ci95:.1f}); play more hands to tell")
+    word = "beats" if r.bb_per_100 > 0 else "loses to"
+    return f"{r.name} {word} {field} at {r.bb_per_100:+.1f} bb/100 (+/- {r.ci95:.1f})"
 
 
 def format_results(results: list[PlayerResult]) -> str:
