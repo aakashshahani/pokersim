@@ -20,6 +20,5 @@ of break-even players winners or losers instead of 5%.
 ## Consequences
 
 - The same command now deals different cards than before, so results from `run_match` made earlier
-  cannot be reproduced exactly. `docs/experiment_results.txt` is one of them; its 18-hand intervals
-  should be read as about 31% wider. The Elo table uses its own script and is unchanged.
+  cannot be reproduced exactly. The Elo table uses its own script and is unchanged.
 - Poker results have heavier tails than the t interval assumes, so very short matches can still mislead.

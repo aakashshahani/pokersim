@@ -94,8 +94,14 @@ def main():
         rows.append((key, bb, ci, legal))
         pr(f"{get(key).name + ' [' + key + ']':<34}{bb:>9.1f}{'  +/- ' + format(ci, '.1f'):>11}{legal:>8.0%}")
     rows.sort(key=lambda r: r[1], reverse=True)
-    pr(f"\nBest persona (for this model, vs this field): {get(rows[0][0]).name} "
-       f"at {rows[0][1]:+.1f} bb/100")
+    playing = [r for r in rows if r[3] >= 0.9]   # below that, forced folds made the score, not the model
+    if not playing:
+        pr("\nNo persona to name: every run had under 90% legal actions")
+    elif len(playing) < len(rows) or playing[0][1] - playing[0][2] <= playing[-1][1] + playing[-1][2]:
+        pr("\nNo best persona: the intervals overlap, or a run was unreliable")
+    else:
+        pr(f"\nBest persona (for this model, vs this field): {get(playing[0][0]).name} "
+           f"at {playing[0][1]:+.1f} bb/100")
     fh.close()
 
 
