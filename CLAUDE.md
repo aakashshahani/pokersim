@@ -16,7 +16,7 @@ A multi-agent poker platform: deterministic engine (`pokersim/engine.py`, on `po
 
 ```bash
 pip install -e ".[web,dev]"
-pytest -q                                   # 161 tests, no network
+pytest -q                                   # 170 tests, no network
 python scripts/evaluate.py --base-hands 300 tag lag passive maniac
 python scripts/build_site.py                # the Pyodide site in site_dist/
 ```
