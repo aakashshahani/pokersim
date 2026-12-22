@@ -97,7 +97,7 @@ class TemplateCommentator:
             hand = " ".join(showdown.get(winner, [])) or "the winner"
             lines.append(f'{winner} drags it at showdown with {hand}, good for {net:+d}!')
         else:
-            lines.append(f'Everyone folds — {winner} takes it down, {net:+d}.')
+            lines.append(f'Everyone folds and {winner} takes it down, {net:+d}.')
         return lines
 
 

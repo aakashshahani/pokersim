@@ -58,7 +58,7 @@ class EquitySeat(Seat):
         # early seats out of position should tighten up. seat/(n-1): 0=SB .. 1=button.
         pos = view.seat_index / max(1, view.num_seats - 1)
         enter = 0.60 - 0.24 * self.looseness - 0.06 * pos   # ~6% looser on the button
-        self.last_reasoning = f"preflop strength ~{strength:.0%} (enter >= {enter:.0%})"
+        self.last_reasoning = f"Hand strength {strength:.0%}, plays from {enter:.0%} up"
 
         if legal.to_call == 0:
             # Free to see a flop (big blind option): raise only genuine value.
@@ -77,7 +77,8 @@ class EquitySeat(Seat):
         ranges = estimate_opponent_ranges(view, self.memory)
         equity = range_equity(view.hole_cards, view.board, ranges,
                               max(300, self.iters // 3), self._rng)
-        self.last_reasoning = f"~{equity:.0%} equity vs {len(ranges)} range(s)"
+        who = "1 opponent" if len(ranges) == 1 else f"{len(ranges)} opponents"
+        self.last_reasoning = f"About {equity:.0%} to win against {who}"
 
         # A higher aggression lowers the bar for continuing and for raising.
         value_bar = 0.72 - 0.15 * self.aggression   # raise for value above this
