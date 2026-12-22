@@ -45,9 +45,9 @@ the coach, the bb/100 + confidence-interval eval harness, and an Elo ladder.
   the part you should not hand-roll. The value added on top is the `PokerHand` wrapper, the
   no-leak per-seat views, the betting log, and legal-action validation.
 - **`treys`** provides fast 5/7-card hand evaluation, used inside the equity tools.
-- **`LangGraph`** models the turn loop as an explicit state machine (a resume-friendly choice
-  and a common industry skill), though the loop is simple enough that the plain `play_hand`
-  runner exists too.
+- **`LangGraph`** models the turn loop as an explicit state machine. The loop is
+  simple enough not to need it: the plain `play_hand` runner gives the same result (tested),
+  and the server and browser tables play through a third runner that streams each event.
 
 Everything else, the agents, the reasoning/computation split, the memory and reads, the
 range-aware equity, the eval harness with variance reduction and confidence intervals, the
