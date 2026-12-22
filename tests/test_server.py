@@ -185,3 +185,23 @@ def test_terminal_prompt_reasks_on_a_bad_amount(monkeypatch):
     view = PokerHand([200, 200, 200]).build_view(0)
     action = _terminal_prompt(view)
     assert action.type is ActionType.RAISE and action.amount == view.legal.max_raise_to
+
+
+def test_a_full_server_refuses_a_session_and_frees_the_slot_afterwards(monkeypatch):
+    import threading
+
+    from pokersim import server
+
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(server, "_session_slots", slots)
+    c = TestClient(app)
+    url = "/ws?personas=tag,fish&engine=eq&stack=80&delay=0&max_hands=1"
+    assert slots.acquire(blocking=False)              # someone else is playing
+    with c.websocket_connect(url) as ws:
+        ev = ws.receive_json()
+        assert ev["type"] == "error" and "full" in ev["message"]
+    slots.release()
+    with c.websocket_connect(url) as ws:
+        while ws.receive_json()["type"] != "session_end":
+            pass
+    assert slots.acquire(timeout=5)                   # the finished session gave it back

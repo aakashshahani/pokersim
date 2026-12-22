@@ -8,7 +8,7 @@ renders the table from those events.
     uvicorn pokersim.server:app --reload
     # then open http://localhost:8000
 
-Not imported by the package or the tests, so FastAPI stays an optional extra.
+Not imported by the rest of the package, so FastAPI stays an optional extra.
 """
 
 from __future__ import annotations
@@ -35,6 +35,10 @@ from .personas import get
 from .seats import HumanSeat
 
 app = FastAPI(title="pokersim")
+
+# Each session holds a thread and may call a model, so the number at once is capped.
+MAX_SESSIONS = int(os.environ.get("POKERSIM_MAX_SESSIONS", "20"))
+_session_slots = threading.BoundedSemaphore(MAX_SESSIONS)
 _WEB = Path(__file__).resolve().parent.parent / "web"
 
 
@@ -187,6 +191,7 @@ def _run_session(cfg: dict, emit, stop, human_actions=None) -> None:
     except Exception as exc:  # noqa: BLE001 — report any failure to the client
         emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
     finally:
+        _session_slots.release()    # taken in ws(), just before this thread started
         emit({"type": "__done__"})
 
 
@@ -244,6 +249,11 @@ async def ws(sock: WebSocket) -> None:
     except ValueError as exc:
         await sock.send_json({"type": "error", "message": str(exc)})
         await sock.close(code=1008)  # policy violation: bad parameters
+        return
+
+    if not _session_slots.acquire(blocking=False):
+        await sock.send_json({"type": "error", "message": "the server is full, try again in a minute"})
+        await sock.close(code=1013)  # try again later
         return
 
     loop = asyncio.get_running_loop()
