@@ -70,7 +70,10 @@ button:disabled{cursor:not-allowed; opacity:.55}
   background:#1d1915; border:1px solid #4a3f34;
   border-radius:12px; padding:10px 12px 12px; box-shadow:0 10px 26px rgba(0,0,0,.5); transition:.25s}
 .pod.acting{border-color:var(--gold); box-shadow:0 0 0 2px var(--gold), 0 0 26px rgba(240,193,80,.5)}
-.pod.folded{opacity:.4; filter:grayscale(.7)}
+/* fade the seat and its cards; the reason above it stays readable */
+.pod.folded{background:rgba(29,25,21,.45); border-color:rgba(74,63,52,.5); box-shadow:none}
+.pod.folded .av,.pod.folded .hole,.pod.folded .eq{opacity:.35; filter:grayscale(.7)}
+.pod.folded .nm,.pod.folded .stk{color:#c9c2b6}
 .pod.out{opacity:.28}
 .pod.winner{border-color:var(--green); box-shadow:0 0 0 2px var(--green), 0 0 34px rgba(63,185,80,.7); animation:winpulse 1s ease infinite alternate}
 @keyframes winpulse{to{box-shadow:0 0 0 3px var(--green), 0 0 48px rgba(63,185,80,.9)}}
