@@ -36,15 +36,27 @@ _SYSTEM = (
     "tools. {persona}\n"
     "You do NOT know your equity or the pot odds until you ask for them. Work it out by "
     "calling tools, then act. Respond with ONLY one JSON object per turn:\n"
-    '  to use a tool:  {{"tool": "equity" | "pot_odds" | "reads"}}\n'
+    '  to use a tool:  {{"tool": {tools}}}\n'
     '  to act:         {{"action": "fold" | "check_call" | "raise", "amount": <int for raise>, '
     '"reasoning": "<one sentence>"}}\n'
-    "Typically: check your equity, compare it to the pot odds, glance at the reads, then "
+    "Typically: check your equity, compare it to the pot odds{then_reads}, then "
     "act. Only continue when the math supports it. Choose only from the legal actions."
 )
 
-_TOOLS_HELP = ("\nTools available: equity (your win probability), pot_odds (equity needed to "
-               "call), reads (opponent tendencies). Ask for what you need, then act.")
+_TOOLS = {"equity": "your win probability", "pot_odds": "equity needed to call",
+          "reads": "opponent tendencies"}
+
+
+_ACT_NOW = ("You have no tool calls left. Decide now from the results above. Reply with "
+            '{{"action": ..., "reasoning": "<one sentence>"}} where action is one of: {legal}.')
+
+
+def _legal_words(view: SeatView) -> str:
+    legal = view.legal
+    words = ["fold"] * legal.can_fold + ["check_call"] * legal.can_check_call
+    if legal.can_raise:
+        words.append(f'raise (with "amount" from {legal.min_raise_to} to {legal.max_raise_to})')
+    return ", ".join(words)
 
 
 class ToolCallingSeat(Seat):
@@ -70,11 +82,20 @@ class ToolCallingSeat(Seat):
 
     def decide(self, view: SeatView) -> Action:
         self.n_decisions += 1
-        system = _SYSTEM.format(persona=self.persona)
-        transcript = render_view(view) + _TOOLS_HELP + "\nWhat is your next step?"
+        # without a memory there is nothing to read, so that tool is not offered
+        tools = {k: v for k, v in _TOOLS.items() if k != "reads" or self.memory is not None}
+        system = _SYSTEM.format(persona=self.persona, tools=" | ".join(f'"{k}"' for k in tools),
+                                then_reads=", glance at the reads" if "reads" in tools else "")
+        transcript = (render_view(view) + "\nTools available: "
+                      + ", ".join(f"{k} ({v})" for k, v in tools.items())
+                      + ". Ask for what you need, then act.\nWhat is your next step?")
         used: list[str] = []
 
-        for _ in range(self.max_steps):
+        for step in range(self.max_steps):
+            if step and step == self.max_steps - 1:
+                # Small models keep asking for tools until the steps run out, which would
+                # fold the hand. The last step is for the decision only.
+                transcript += "\n" + _ACT_NOW.format(legal=_legal_words(view))
             try:
                 reply = self.client.chat(system, transcript)
             except LLMError as e:   # already retried by the client
@@ -92,7 +113,8 @@ class ToolCallingSeat(Seat):
 
             if "tool" in msg and "action" not in msg:
                 tool = str(msg["tool"]).lower().strip()
-                result = self._run_tool(tool, view)
+                result = ("you already have this result above; use another tool or act"
+                          if tool in used else self._run_tool(tool, view))
                 self.n_tool_calls += 1
                 used.append(tool)
                 transcript += f'\n[you called "{tool}"] result: {result}\nNext step?'

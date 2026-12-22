@@ -132,3 +132,30 @@ def test_a_broken_provider_response_is_an_llm_error(monkeypatch, body):
     monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: io.BytesIO(body))
     with pytest.raises(LLMError):
         LLMClient(LLMConfig(model="fake")).chat("s", "u")
+
+
+class _KeepsAsking:
+    """A small model that asks for the same tool until it is told to decide."""
+
+    def __init__(self):
+        self.calls = []
+
+    def chat(self, system, user, *, json_mode=True):
+        self.calls.append((system, user))
+        return '{"action": "check_call"}' if "no tool calls left" in user else '{"tool": "equity"}'
+
+
+def test_the_last_step_asks_for_a_decision_instead_of_folding():
+    model = _KeepsAsking()
+    seat = ToolCallingSeat("A", model, iters=50)
+    action = seat.decide(_view())
+    assert action.type.value == "check_call"
+    assert (seat.n_illegal, seat.n_tool_calls, len(model.calls)) == (0, 3, 4)
+    assert "you already have this result" in model.calls[-1][1]
+    assert model.calls[-1][1].count("your win probability is about") == 1
+
+
+def test_reads_are_only_offered_when_there_is_a_memory():
+    model = _KeepsAsking()
+    ToolCallingSeat("A", model, iters=50).decide(_view())
+    assert "reads" not in model.calls[0][0] + model.calls[0][1]
