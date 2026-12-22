@@ -41,7 +41,9 @@ jobs:
       - name: Known vulnerabilities in dependencies
         timeout-minutes: 5
         # everything installed above, including FastAPI, uvicorn and httpx (not just the core)
-        run: pip-audit --skip-editable
+        # CVE-2026-137940 is a crash in Pillow's ImageMath on a crafted image. No fixed release
+        # exists yet and nothing here uses ImageMath. Remove when Pillow > 13.0.0 is out.
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
       - name: The static site builds and its bundle plays a hand
         timeout-minutes: 5
         run: |
