@@ -43,6 +43,14 @@ def test_agent_can_act_immediately_without_tools():
 
 
 def test_illegal_action_is_clamped_and_budget_is_respected():
+    # A raise far over (or under) the limits is brought back inside them.
+    legal = _view().legal
+    for amount, expected in [(10**9, legal.max_raise_to), (-5, legal.min_raise_to)]:
+        raiser = ToolCallingSeat("react", _ScriptedClient(
+            [f'{{"action": "raise", "amount": {amount}}}']), iters=50)
+        action = raiser.decide(_view())
+        assert (action.type, action.amount) == (ActionType.RAISE, expected)
+
     # Keeps asking for tools and never acts -> falls back safely, still legal.
     seat = ToolCallingSeat("react", _ScriptedClient(['{"tool": "reads"}'] * 10),
                            iters=50, max_steps=3)
