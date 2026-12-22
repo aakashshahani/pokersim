@@ -72,10 +72,10 @@ from pokersim.agents.llm_agent import LLMSeat  # noqa: E402
 ])
 def test_a_reply_that_is_not_an_object_falls_back_instead_of_crashing(make, reply):
     view = _view()
-    seat = make(_ScriptedClient([reply]))
+    seat = make(_ScriptedClient([reply] * 4))   # the tool-calling seat asks again, up to 4 steps
     action = seat.decide(view)
     assert action.type in (ActionType.FOLD, ActionType.CHECK_CALL)   # the safe default
-    assert seat.n_fallbacks == 1
+    assert seat.legality_rate() == 0 and seat.n_network_failures == 0
 
 
 @pytest.mark.parametrize("reply", ['{"action": "raise", "amount": Infinity}',
@@ -89,3 +89,46 @@ def test_a_non_finite_raise_amount_becomes_the_minimum_raise(make, reply):
     view = _view()
     action = make(_ScriptedClient([reply])).decide(view)
     assert action.type is ActionType.RAISE and action.amount == view.legal.min_raise_to
+
+
+@pytest.mark.parametrize("bad", ["I think I should fold.", "[1]", '{"thought": "hmm"}'])
+def test_a_bad_reply_can_be_corrected_on_the_next_step(bad):
+    seat = ToolCallingSeat("react", _ScriptedClient([bad, '{"action": "check_call"}']), iters=50)
+    assert seat.decide(_view()).type is ActionType.CHECK_CALL
+    assert seat.legality_rate() == 1.0
+
+
+class _BrokenClient(LLMClient):
+    def __init__(self, error):
+        super().__init__(LLMConfig(model="fake"))
+        self._error = error
+
+    def chat(self, system, user, *, json_mode=True):
+        raise self._error
+
+
+_SEATS = [lambda c: ToolCallingSeat("react", c, iters=50), lambda c: LLMSeat("plain", c, iters=50)]
+
+
+@pytest.mark.parametrize("make", _SEATS)
+def test_an_unreachable_model_is_counted_apart_from_a_bad_reply(make):
+    from pokersim.agents.llm import LLMError
+    seat = make(_BrokenClient(LLMError("HTTP 429")))
+    assert seat.decide(_view()).type in (ActionType.FOLD, ActionType.CHECK_CALL)
+    assert (seat.n_fallbacks, seat.n_network_failures) == (1, 1)
+
+
+@pytest.mark.parametrize("make", _SEATS)
+def test_a_bug_is_not_hidden_as_a_fold(make):
+    with pytest.raises(AttributeError):
+        make(_BrokenClient(AttributeError("bug"))).decide(_view())
+
+
+@pytest.mark.parametrize("body", [b"<html>busy</html>", b'{"choices": [{"message": {"content": [1]}}]}'])
+def test_a_broken_provider_response_is_an_llm_error(monkeypatch, body):
+    import io
+
+    from pokersim.agents.llm import LLMError
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: io.BytesIO(body))
+    with pytest.raises(LLMError):
+        LLMClient(LLMConfig(model="fake")).chat("s", "u")

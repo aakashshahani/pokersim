@@ -26,7 +26,7 @@ import time
 from ..seats.base import Seat
 from ..tools import monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
-from .llm import LLMClient
+from .llm import LLMClient, LLMError
 from .prompt import render_view
 from .ranges import estimate_opponent_ranges
 
@@ -75,7 +75,8 @@ class LLMSeat(Seat):
         # Decision-quality counters (a key model-vs-model metric for the eval harness):
         # how often did the model error out or propose an illegal action we had to fix?
         self.n_decisions = 0
-        self.n_fallbacks = 0   # network / parse failures -> safe default
+        self.n_fallbacks = 0   # no usable reply -> safe default
+        self.n_network_failures = 0  # the part of n_fallbacks where the model was never reached
         self.n_illegal = 0     # parsed fine but the chosen action was not legal
         # Observability: one entry per decision (prompt, latency, reasoning, action).
         # This is the built-in trace that feeds debugging and the future reasoning panel.
@@ -125,9 +126,10 @@ class LLMSeat(Seat):
         try:
             raw = self.client.chat(system, prompt)
             decision = _extract_json(raw)
-        except Exception as e:  # network error, bad JSON, etc.
+        except (LLMError, ValueError) as e:  # not reached, or the reply was not a JSON object
             self.last_latency = time.perf_counter() - t0
             self.n_fallbacks += 1
+            self.n_network_failures += isinstance(e, LLMError)
             _log.warning("%s fell back to a safe action: %s", self.name, e)
             self.last_reasoning = f"(fell back to a safe action: {e})"
             self.last_table_talk = ""

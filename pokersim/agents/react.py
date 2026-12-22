@@ -1,4 +1,4 @@
-"""A genuine tool-calling (ReAct) poker agent.
+"""A tool-calling (ReAct) poker agent.
 
 The plain LLMSeat is handed the equity and pot odds in its prompt. This agent is *not*:
 it is given the state and a set of TOOLS, and it must decide for itself which to call and
@@ -10,6 +10,9 @@ Tools it can call:
   * equity     - its win probability (range-aware once there is a board),
   * pot_odds   - the equity it needs to call profitably,
   * reads      - what its opponents have been doing.
+
+The tools are asked for in JSON described in the prompt, not through a provider's native
+function-calling API, so the same agent runs on any chat model, including small local ones.
 
 Every proposed action is still validated and clamped to a legal move, and the number of
 tool calls per decision is tracked (a nice observability signal).
@@ -24,7 +27,7 @@ import re
 from ..seats.base import Seat
 from ..tools import call_price, monte_carlo_equity, range_equity
 from ..types import Action, ActionType, SeatView
-from .llm import LLMClient
+from .llm import LLMClient, LLMError
 from .prompt import render_view
 from .ranges import estimate_opponent_ranges
 
@@ -57,6 +60,7 @@ class ToolCallingSeat(Seat):
         self.last_reasoning = ""
         self.last_table_talk = ""
         self.n_decisions = self.n_fallbacks = self.n_illegal = self.n_tool_calls = 0
+        self.n_network_failures = 0  # the part of n_fallbacks where the model was never reached
         self.decision_log: list[dict] = []
 
     def legality_rate(self) -> float:
@@ -72,11 +76,19 @@ class ToolCallingSeat(Seat):
 
         for _ in range(self.max_steps):
             try:
-                msg = _extract_json(self.client.chat(system, transcript))
-            except Exception as e:
+                reply = self.client.chat(system, transcript)
+            except LLMError as e:   # already retried by the client
                 self.n_fallbacks += 1
+                self.n_network_failures += 1
                 self.last_reasoning = f"(fell back: {e})"
                 return _safe_default(view)
+            try:
+                msg = _extract_json(reply)
+            except ValueError:
+                # The model answered, just not in JSON: say so and let it try again
+                # within the same step budget.
+                transcript += "\n[your last reply was not one JSON object]\nNext step?"
+                continue
 
             if "tool" in msg and "action" not in msg:
                 tool = str(msg["tool"]).lower().strip()
@@ -91,7 +103,7 @@ class ToolCallingSeat(Seat):
                 self.last_table_talk = str(msg.get("table_talk", "")).strip()
                 self.decision_log.append({"tools": list(used), "reasoning": self.last_reasoning})
                 return self._legalize(msg, view)
-            break  # neither a tool nor an action
+            transcript += '\n[your last reply had neither "tool" nor "action"]\nNext step?'
 
         # Ran out of steps without committing.
         self.n_illegal += 1

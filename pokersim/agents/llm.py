@@ -18,6 +18,7 @@ Uses only the standard library (urllib) so it adds no dependencies.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import threading
@@ -40,7 +41,8 @@ PROVIDERS: dict[str, str] = {
 
 
 class LLMError(RuntimeError):
-    pass
+    """The model could not be reached or the provider's response was unusable. `chat` raises
+    nothing else, so a caller can tell this apart from a model that answered badly."""
 
 
 # Global pacing so all seats sharing a provider stay under its rate limit. Free hosted
@@ -125,6 +127,8 @@ class LLMClient:
                     continue
                 raise LLMError(f"{self.config.base_url} returned HTTP {e.code}: "
                                f"{e.read().decode()[:200]}") from e
+            except (http.client.HTTPException, ValueError) as e:
+                raise LLMError(f"{self.config.base_url} sent a broken response: {e}") from e
             except (TimeoutError, OSError) as e:
                 # A slow model timing out mid-read is transient (and is not a
                 # URLError); a refused connection is not, so it fails fast.
@@ -140,6 +144,8 @@ class LLMClient:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError(f"unexpected response shape: {data}") from e
+        if content is not None and not isinstance(content, str):
+            raise LLMError(f"unexpected response shape: {data}")
         return content or ""
 
 
