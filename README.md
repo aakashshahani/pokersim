@@ -24,7 +24,7 @@ hidden information. Poker is the first environment; a sealed-bid auction is the 
   your ear (opponents' cards hidden).
 - **Runs in your browser.** The same Python session loop the server uses runs on a static
   site under Pyodide, so anyone can play from a link.
-- **Free to run. 161 tests, 93% coverage, CI on Python 3.11 and 3.12.** Local models cost
+- **Free to run. 165 tests, 93% coverage, CI on Python 3.11 and 3.12.** Local models cost
   nothing; no paid API required, ever.
 
 ![the live web table](docs/table.gif)
@@ -135,7 +135,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -e ".[web,dev]"       # the package, the web table, and the test tools
-pytest -q                         # 161 tests, 93% coverage
+pytest -q                         # 165 tests, 93% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -229,6 +229,21 @@ correctly in a completely different game. There is also a **learning bidder** th
 truthful and, with only its own profit as feedback, hill-climbs its way down to a shading
 strategy near the equilibrium, no theory told to it.
 
+**Does calling its own tools beat being handed the numbers?** Not shown, with a small local model
+(gemma2:2b). It played the same 20 decks both ways, in all three seats, against the same two bots:
+
+| Player | bb/100 | 95% interval | Legal, usable decisions | Seconds per decision |
+|---|---|---|---|---|
+| Model, numbers in the prompt | -532 | -1090 to +27 | 76% of 117 | 4.8 |
+| Model, calls its own tools | -1351 | -2307 to -395 | over 99% of 273 | 11.6 |
+| Equity bot, no model | -525 | -1486 to +436 | n/a | n/a |
+
+Deck by deck, tools minus prompt is -819 bb/100, from -1867 to +228: too wide to call. What is clear
+is the cost, 2.4 times as long per decision. The run also found a bug: at first the agent
+kept asking for tools until its steps ran out, and only 17% of its decisions were usable. It now has to
+decide on its last step. The plan was 40 decks, cut to 20 for time. Every deck is in
+`docs/tools_vs_prompt.jsonl`; rerun it with `python scripts/tools_vs_prompt.py`.
+
 **On comparing frontier LLMs:** deliberately out of scope. Benchmarking GPT/Claude/Gemini
 needs tens of thousands of hands per matchup, which costs money on paid APIs and is
 impossible on free-tier quotas. The rigorous science here is done with free equity bots;
@@ -318,7 +333,7 @@ pokersim/
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
 web/engine.js       steps the Python loop from the page in browser mode
 web/pyworker.js     the Web Worker that runs Pyodide
-tests/              161 tests (93% coverage), run in CI on Python 3.11 and 3.12
+tests/              165 tests (93% coverage), run in CI on Python 3.11 and 3.12
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py, build_site.py
 ```
 
