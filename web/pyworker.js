@@ -11,9 +11,9 @@ let py = null;
 let session = null;
 
 const booting = (async () => {
-  self.postMessage({ progress: "Loading Python (WebAssembly)…" });
+  self.postMessage({ progress: "Loading Python, a few seconds the first time" });
   py = await loadPyodide({ indexURL: PYODIDE });
-  self.postMessage({ progress: "Loading the engine…" });
+  self.postMessage({ progress: "Loading the game engine" });
   const zip = await (await fetch("pokersim.zip")).arrayBuffer();
   py.unpackArchive(zip, "zip");
   py.runPython("import pokersim.browser");

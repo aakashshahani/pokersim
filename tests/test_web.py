@@ -27,3 +27,10 @@ def test_names_from_the_server_are_escaped_before_innerHTML():
     assert "${info.name}<" not in HTML and "${info.blurb}" not in HTML
     assert "${esc(info.name)}" in HTML and "${esc(info.blurb)}" in HTML
     assert "m=esc(m)" in HTML
+
+
+def test_the_page_says_what_it_is_and_never_seats_more_than_the_engine_takes():
+    from pokersim.live import MAX_SEATS
+
+    assert 'id="goWatch"' in HTML and 'id="goPlay"' in HTML
+    assert f'?{MAX_SEATS - 1}:{MAX_SEATS};' in HTML

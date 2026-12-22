@@ -27,6 +27,7 @@ window.PokerEngine = (() => {
     });
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let paused = false;
   let run = 0;               // bumps on every new game, so an old loop stops itself
   let handler = () => {};
   let timing = { delay: 0.7, pause: 1.6 };
@@ -39,6 +40,7 @@ window.PokerEngine = (() => {
       if (b.waiting !== "tick") return;      // "human": resumes in act(); "done": finished
       const last = b.events[b.events.length - 1];
       await sleep(1000 * (last.type === "commentary" ? timing.pause : timing.delay));
+      while (paused && myRun === run) await sleep(100);
       if (myRun !== run) return;
       batch = await call("advance");
     }
@@ -52,12 +54,14 @@ window.PokerEngine = (() => {
     personas: async () => JSON.parse(await call("personas")),
     async start(cfg, onEvent) {
       const myRun = ++run;
+      paused = false;
       handler = onEvent;
       timing = { delay: Number(cfg.delay) || 0, pause: 1.6 };
       await call("start", JSON.stringify(cfg));
       step(myRun).catch(fail);
     },
     act(move) { step(run, move).catch(fail); },
+    pause() { paused = !paused; return paused; },
     stop() { run++; },
   };
 })();
