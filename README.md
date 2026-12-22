@@ -12,18 +12,19 @@ hidden information. Poker is the first environment; a sealed-bid auction is the 
   different games, and it **recovers known game theory** in the auction (truthful bidding
   wins a second-price auction, shading wins a first-price one), evidence it measures
   strategy correctly, not just poker.
-- **A real tool-calling (ReAct) agent.** An LLM that *decides which tools to call*, equity,
+- **A tool-calling (ReAct) agent.** An LLM that *decides which tools to call*, equity,
   pot odds, opponent reads, and chains them before acting, not a prompt with the numbers
-  pre-filled. Every action is validated and clamped legal, so a model can't break the game.
+  pre-filled. Tools are requested in JSON the prompt describes, not through a provider's native
+  function calling, so it works with any chat model. Every action is validated and clamped legal, so a model can't break the game.
 - **Evaluation with confidence intervals.** bb/100 with 95% confidence intervals, duplicate-hand
-  variance reduction, an Elo ladder, and it flags rate-limited runs as untrustworthy rather
+  variance reduction, an Elo ladder, and it flags runs the model mostly did not play as untrustworthy rather
   than reporting noise as a result.
 - **A live web table you can play.** A streaming browser view with per-agent reasoning, chip
   animations, and spoken commentary, and you can take a seat against the AI with a coach in
   your ear (opponents' cards hidden).
 - **Runs in your browser.** The same Python session loop the server uses runs on a static
   site under Pyodide, so anyone can play from a link.
-- **Free to run. 148 tests, 93% coverage, CI on Python 3.11 and 3.12.** Local models cost
+- **Free to run. 161 tests, 93% coverage, CI on Python 3.11 and 3.12.** Local models cost
   nothing; no paid API required, ever.
 
 ![the live web table](docs/table.gif)
@@ -134,7 +135,7 @@ agents: a plain one that gets equity in its prompt, and a **tool-calling (ReAct)
 python -m venv .venv
 .venv\Scripts\activate            # Windows. Use source .venv/bin/activate on macOS or Linux
 pip install -e ".[web,dev]"       # the package, the web table, and the test tools
-pytest -q                         # 148 tests, 93% coverage
+pytest -q                         # 161 tests, 93% coverage
 ```
 
 Everything below runs for free with the built-in equity bots. Add `--engine ollama:MODEL`
@@ -317,7 +318,7 @@ pokersim/
 web/index.html      the browser table (oval felt, pods, reasoning panel, live commentary)
 web/engine.js       steps the Python loop from the page in browser mode
 web/pyworker.js     the Web Worker that runs Pyodide
-tests/              148 tests (93% coverage), run in CI on Python 3.11 and 3.12
+tests/              161 tests (93% coverage), run in CI on Python 3.11 and 3.12
 scripts/            runnable demos (see Quick start), plus elo.py, auction.py, gauntlet.py, serve.py, build_site.py
 ```
 

@@ -18,8 +18,8 @@ What it costs: the ReAct agent makes more model calls per decision (one per tool
 
 - **Legality.** Every action a model returns is validated and clamped to a legal move (`_legalize` in `agents/llm_agent.py` and `agents/react.py`), so a model can never break the game.
 - **What each seat sees.** Each seat gets only its own cards plus the board; tests check no view leaks an opponent's hole cards, and the commentator works only from public records.
-- **Whether a run counts.** Each LLM seat tracks its legal-action rate. Under 90% means it was rate-limited into fallback actions, and the evaluation marks the run untrustworthy instead of reporting it (`evaluation.py`).
-- **The score.** bb/100 with 95% confidence intervals, duplicate-hand variance reduction (every deck replayed with seats rotated), and an Elo ladder.
+- **Whether a run counts.** Each LLM seat tracks its legal-action rate. Under 90% means too many moves were forced fallbacks, because the model could not be reached or answered badly (counted separately), and the evaluation marks the run untrustworthy instead of reporting it (`evaluation.py`).
+- **The score.** bb/100 with 95% confidence intervals (Student's t, because matches with a language model are short), duplicate-hand variance reduction (every deck replayed with seats rotated), and an Elo ladder.
 
 ## Measured results
 
@@ -27,7 +27,7 @@ What it costs: the ReAct agent makes more model calls per decision (one per tool
 |---|---|---|
 | Elo ladder, 8 equity-bot settings, 1,200 hands | ratings from 1617 (The Nit) to 1406 (The Calling Station); Elo and net chips disagree, and both are shown | `python scripts/elo.py --hands 1200 ...` (seed 0, command in the README) |
 | Second environment: sealed-bid auction | second-price: the truthful bidder wins (+10.8 per round); first-price: shaders win and the truthful bidder nets exactly 0.00, matching auction theory | `pokersim/envs/auction.py` |
-| Tests | 148 passing, 93% coverage, CI on Python 3.11 and 3.12 | `pytest -q` |
+| Tests | 161 passing, 93% coverage, CI on Python 3.11 and 3.12 | `pytest -q` |
 | Cost | $0: the LLM client talks to any OpenAI-compatible endpoint, so local Ollama models run every experiment | design |
 
 ## Not measured
