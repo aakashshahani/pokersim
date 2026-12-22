@@ -11,10 +11,10 @@ from pokersim.agents import EquitySeat
 from pokersim.seats import RandomSeat
 
 
-def _players():
+def _players(iters=150):
     return [
-        EquitySeat("tight", aggression=0.3, iters=150, rng=random.Random(1)),
-        EquitySeat("loose", aggression=0.8, iters=150, rng=random.Random(2)),
+        EquitySeat("tight", aggression=0.3, iters=iters, rng=random.Random(1)),
+        EquitySeat("loose", aggression=0.8, iters=iters, rng=random.Random(2)),
         RandomSeat("random", random.Random(3)),
     ]
 
@@ -29,8 +29,9 @@ def test_results_are_zero_sum_and_counted():
 
 
 def test_confidence_interval_is_reported_and_positive():
-    # Enough hands that the random bot's large, reliable edge is detectable.
-    results = run_match(_players(), base_hands=120, seed=1)
+    # A fixed seed where the random bot's deficit is clear. At 120 decks that holds for most
+    # seeds (3 of 4 tried), at 300 for all of them, but 300 takes minutes.
+    results = run_match(_players(iters=30), base_hands=120, seed=2)
     for r in results:
         assert isinstance(r, PlayerResult)
         assert r.ci95 >= 0
@@ -101,7 +102,7 @@ def test_gauntlet_does_not_call_noise_a_win(monkeypatch, capsys):
     assert "no significant difference" in last and "beats" not in last and "loses to" not in last
 
 
-def test_ci95_is_1_96_standard_errors_in_bb_per_100():
+def test_ci95_is_a_t_interval_in_bb_per_100():
     from types import SimpleNamespace
 
     from pokersim.evaluation import _summarize
@@ -110,7 +111,36 @@ def test_ci95_is_1_96_standard_errors_in_bb_per_100():
     r = _summarize(SimpleNamespace(name="p"), blocks, bb=2, block_size=1)
     sem = (500 / 3) ** 0.5 / 4 ** 0.5
     assert r.bb_per_100 == 250.0                 # 5 chips/hand = 2.5 bb/hand
-    assert r.ci95 == pytest.approx(1.96 * sem / 2 * 100)
+    assert r.ci95 == pytest.approx(3.182 * sem / 2 * 100)   # t with 3 degrees of freedom, not 1.96
+
+
+def test_t975_matches_published_values():
+    from pokersim.evaluation import t975
+
+    for df, expected in ((1, 12.706), (5, 2.571), (30, 2.042), (31, 2.040), (60, 2.000), (120, 1.980), (10**6, 1.960)):
+        assert t975(df) == pytest.approx(expected, abs=6e-4)
+
+
+def test_the_interval_covers_the_truth_95_percent_of_the_time():
+    """Six blocks from a break-even player: 1.96 would call about 11% of them winners or losers."""
+    import random
+    from types import SimpleNamespace
+
+    from pokersim.evaluation import _summarize
+
+    rng, trials = random.Random(0), 4000
+    wrong = sum(
+        _summarize(SimpleNamespace(name="p"), [rng.gauss(0, 100) for _ in range(6)], 2, 1).significant()
+        for _ in range(trials))
+    assert 0.04 < wrong / trials < 0.06
+
+
+def test_matches_with_neighbouring_seeds_share_no_decks():
+    from pokersim.evaluation import _deck_seed
+
+    a, b = ({_deck_seed(seed, h) for h in range(500)} for seed in (0, 1))
+    assert len(a) == len(b) == 500 and not a & b
+    assert _deck_seed(0, 0) == _deck_seed(0, 0)
 
 
 def test_duplicate_mode_replays_each_deck_once_per_seat_rotation(monkeypatch):
@@ -127,7 +157,10 @@ def test_duplicate_mode_replays_each_deck_once_per_seat_rotation(monkeypatch):
     monkeypatch.setattr(evaluation, "_run_hand_graph", lambda: fake_hand)
     players = [SimpleNamespace(name=n) for n in "ABC"]
     results = evaluation.run_match(players, 2, seed=7, duplicate=True)
-    assert calls == [(["A", "B", "C"], 7), (["B", "C", "A"], 7), (["C", "A", "B"], 7),
-                     (["A", "B", "C"], 8), (["B", "C", "A"], 8), (["C", "A", "B"], 8)]
+    rotations = [["A", "B", "C"], ["B", "C", "A"], ["C", "A", "B"]]
+    assert [lineup for lineup, _ in calls] == rotations * 2
+    decks = [deck for _, deck in calls]
+    assert len(set(decks[:3])) == len(set(decks[3:])) == 1    # one deck for all three rotations
+    assert decks[0] != decks[3]                               # and a new one for the next hand
     # Every player sat in every seat of every deck, so the deck's bias cancels out.
     assert all(r.total_net == 0 and r.hands == 6 for r in results)

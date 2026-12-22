@@ -19,6 +19,7 @@ sample and the statistics are clean. Everything is seeded and reproducible.
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 
 from .seats.base import Seat
@@ -32,15 +33,42 @@ class PlayerResult:
     bb_per_100: float
     ci95: float                 # plus/minus, in bb/100
     legality_rate: float | None  # None for non-LLM seats
+    network_failure_rate: float = 0.0  # share of decisions lost because the model could not be reached
 
     def significant(self) -> bool:
         """Is this win rate distinguishable from break-even at 95%?"""
         return abs(self.bb_per_100) > self.ci95
 
     def reliable(self) -> bool:
-        """False if too many decisions were fallbacks (e.g. rate-limited), which means
-        the win rate reflects forced folds, not play, and should not be trusted."""
+        """False if too many decisions were not the model's own legal action (it could not
+        be reached, or answered badly), which means the win rate reflects forced folds,
+        not play, and should not be trusted."""
         return self.legality_rate is None or self.legality_rate >= 0.9
+
+
+def _deck_seed(seed: int, hand: int) -> int:
+    """A deck seed that belongs to this match alone. With seed + hand, matches run with
+    seeds 0 and 1 would share all but one of their decks, so repeating a match with a new
+    seed to check a result would mostly replay the same cards."""
+    return random.Random(f"{seed}:{hand}").getrandbits(64)
+
+
+# 97.5% points of Student's t for 1 to 30 degrees of freedom.
+_T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+         2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+         2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
+
+
+def t975(df: int) -> float:
+    """How many standard errors a 95% interval spans when the spread is itself estimated
+    from df + 1 blocks. 1.96 is right only for many blocks: with 6 it should be 2.57, so
+    using 1.96 there calls too many results significant. Beyond the table, the usual
+    series in 1/df around the normal value (right to 3 decimals). Written out because
+    the package also runs in the browser, without SciPy."""
+    if df <= len(_T975):
+        return _T975[df - 1]
+    z = 1.959964
+    return z + (z**3 + z) / (4 * df) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * df**2)
 
 
 def run_match(
@@ -75,7 +103,7 @@ def run_match(
             # Same seed => same deck across the rotations of this base hand.
             result = _run_hand_graph()(
                 lineup, [stack] * n, (1, bb),
-                seed=seed + b, memory=memory, history=history,
+                seed=_deck_seed(seed, b), memory=memory, history=history,
             )
             for pos, p in enumerate(lineup):
                 block_net[p.name] += result.payoffs[pos]
@@ -97,19 +125,22 @@ def _summarize(player: Seat, blocks: list[int], bb: int, block_size: int) -> Pla
         mean_block = total / nb
         var = sum((x - mean_block) ** 2 for x in blocks) / (nb - 1)
         sem_block = (var ** 0.5) / (nb ** 0.5)
-        ci95 = 1.96 * (sem_block / block_size) / bb * 100
+        ci95 = t975(nb - 1) * (sem_block / block_size) / bb * 100
     else:
         ci95 = math.inf   # one block has no spread to measure: nothing is significant
 
     legality = player.legality_rate() if hasattr(player, "legality_rate") else None
-    return PlayerResult(player.name, total_hands, total, bb100, ci95, legality)
+    decisions = getattr(player, "n_decisions", 0)
+    lost = getattr(player, "n_network_failures", 0) / decisions if decisions else 0.0
+    return PlayerResult(player.name, total_hands, total, bb100, ci95, legality, lost)
 
 
 def verdict(r: PlayerResult, field: str = "the field") -> str:
     """One honest sentence about a result: a winner or loser only when the interval
-    excludes break-even and the seat actually played (not rate-limited into folds)."""
+    excludes break-even and the seat actually played (not folded for it)."""
     if not r.reliable():
-        return f"{r.name}: unreliable (rate-limited), {r.legality_rate:.0%} legal actions; ignore this run"
+        return (f"{r.name}: unreliable, {r.legality_rate:.0%} legal actions "
+                f"({r.network_failure_rate:.0%} of decisions lost to network failures); ignore this run")
     if not r.significant():
         return (f"{r.name}: no significant difference from {field} "
                 f"({r.bb_per_100:+.1f} bb/100, +/- {r.ci95:.1f}); play more hands to tell")
@@ -134,7 +165,7 @@ def format_results(results: list[PlayerResult]) -> str:
         )
     out.append("(* = win rate is statistically distinguishable from break-even)")
     if corrupted:
-        out.append("(!! = under 90% legal actions: rate-limited into fallbacks, DATA NOT TRUSTWORTHY)")
+        out.append("(!! = under 90% legal actions, the rest were forced fallbacks: DATA NOT TRUSTWORTHY)")
     return "\n".join(out)
 
 
