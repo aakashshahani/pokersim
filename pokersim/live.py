@@ -93,6 +93,8 @@ def parse_config(q: Mapping) -> dict:
     unknown = [k for k in personas if k not in PERSONAS]
     if unknown:
         raise ValueError(f"unknown personas: {', '.join(unknown)}")
+    if len(set(personas)) < len(personas):  # chips are counted by name
+        raise ValueError("choose each player only once")
     human = str(q.get("human", "0")) == "1"
     if not (1 if human else 2) <= len(personas) <= MAX_SEATS - (1 if human else 0):
         raise ValueError(f"choose between 2 and {MAX_SEATS} players")

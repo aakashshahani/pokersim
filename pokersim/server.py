@@ -271,13 +271,16 @@ async def ws(sock: WebSocket) -> None:
         # If a human is playing, forward their action clicks to the game thread.
         try:
             while True:
-                msg = await sock.receive_json()
                 try:
-                    human_actions.put_nowait(msg)
+                    human_actions.put_nowait(await sock.receive_json())
                 except queue.Full:
                     pass  # a flood of clicks: only the next prompt's answer matters
-        except Exception:
-            pass
+                except (ValueError, KeyError):
+                    pass  # not JSON, or not text: ignored like any other move that isn't one
+        except (WebSocketDisconnect, RuntimeError):
+            # The page is gone. The loop below may be waiting for an event that only this
+            # player's move would bring, so tell it, or the game would keep its place forever.
+            outgoing.put_nowait({"type": "__done__"})
 
     recv_task = asyncio.create_task(receive_human_actions())
     try:

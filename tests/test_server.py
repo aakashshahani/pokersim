@@ -205,3 +205,65 @@ def test_a_full_server_refuses_a_session_and_frees_the_slot_afterwards(monkeypat
         while ws.receive_json()["type"] != "session_end":
             pass
     assert slots.acquire(timeout=5)                   # the finished session gave it back
+
+
+HUMAN_TURN = "/ws?human=1&personas=tag&engine=eq&stack=100&delay=0&hand_pause=0"
+
+
+def _until(ws, kind):
+    while (event := ws.receive_json())["type"] != kind:
+        pass
+    return event
+
+
+def test_closing_the_page_on_your_turn_frees_the_place(monkeypatch):
+    # Talks to the app directly: TestClient cancels the server's task when it closes,
+    # which hides the bug. A real server leaves the task running.
+    import asyncio
+    import json
+    import threading
+
+    from pokersim import server
+
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(server, "_session_slots", slots)
+
+    async def visit():
+        your_turn = asyncio.Event()
+        opened = False
+
+        async def receive():
+            nonlocal opened
+            if not opened:
+                opened = True
+                return {"type": "websocket.connect"}
+            await your_turn.wait()
+            return {"type": "websocket.disconnect", "code": 1001}
+
+        async def send(message):
+            if json.loads(message.get("text") or "{}").get("type") == "your_turn":
+                your_turn.set()
+
+        path, _, query = HUMAN_TURN.partition("?")
+        scope = {"type": "websocket", "path": path, "raw_path": path.encode(), "root_path": "",
+                 "scheme": "ws", "query_string": query.encode(), "headers": [], "subprotocols": [],
+                 "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 80)}
+        await asyncio.wait_for(app(scope, receive, send), timeout=10)
+
+    asyncio.run(visit())
+    assert slots.acquire(timeout=5)
+
+
+@pytest.mark.parametrize("send", [lambda ws: ws.send_text("not json"), lambda ws: ws.send_bytes(b"{}")])
+def test_a_broken_message_does_not_freeze_the_table(send):
+    with TestClient(app).websocket_connect(HUMAN_TURN) as ws:
+        turn = _until(ws, "your_turn")
+        send(ws)
+        ws.send_json({"action": turn["recommended"], "amount": turn.get("min_raise", 0)})
+        assert _until(ws, "action")["name"] == "You"
+
+
+def test_the_same_player_twice_is_refused():
+    with TestClient(app).websocket_connect("/ws?personas=tag,tag&engine=eq") as ws:
+        ev = ws.receive_json()
+        assert ev["type"] == "error" and "once" in ev["message"]
