@@ -27,14 +27,14 @@ What it costs: the ReAct agent makes more model calls per decision (one per tool
 |---|---|---|
 | Elo ladder, 8 equity-bot settings, 1,200 hands | ratings from 1617 (The Nit) to 1406 (The Calling Station); Elo and net chips disagree, and both are shown | `python scripts/elo.py --hands 1200 ...` (seed 0, command in the README) |
 | Second environment: sealed-bid auction | second-price: the truthful bidder wins (+10.8 per round); first-price: shaders win and the truthful bidder nets exactly 0.00, matching auction theory | `pokersim/envs/auction.py` |
-| Tool-calling against numbers in the prompt, gemma2:2b, 20 decks x 3 seats | -819 bb/100 for tools, 95% interval -1867 to +228: no difference shown; 2.4 times slower | `scripts/tools_vs_prompt.py --report` |
+| Tool-calling against numbers in the prompt, gemma2:2b, 60 decks x 3 seats | -1050 bb/100 for tools, 95% interval -1706 to -393: worse, and 2.2 times slower | `scripts/tools_vs_prompt.py --report --out docs/tools_vs_prompt_2.jsonl` |
 | Tests | 170 passing, 93% coverage, CI on Python 3.11 and 3.12 | `pytest -q` |
 | Cost | $0: the LLM client talks to any OpenAI-compatible endpoint, so local Ollama models run every experiment | design |
 
 ## Not measured
 
 - Frontier models against each other (GPT, Claude, Gemini). Deliberately out of scope: a fair comparison needs thousands of hands per pair, which free-tier quotas cannot run. LLM seats are a live, qualitative showcase.
-- Whether tool-calling beats numbers in the prompt on a stronger model. On gemma2:2b, 20 decks were too few to tell.
+- Whether tool-calling beats numbers in the prompt on a stronger model. On gemma2:2b it was worse.
 - Play against a real solver. The equity bot is a disciplined baseline, not game-theory optimal.
 
 ## Limits

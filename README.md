@@ -229,20 +229,27 @@ correctly in a completely different game. There is also a **learning bidder** th
 truthful and, with only its own profit as feedback, hill-climbs its way down to a shading
 strategy near the equilibrium, no theory told to it.
 
-**Does calling its own tools beat being handed the numbers?** Not shown, with a small local model
-(gemma2:2b). It played the same 20 decks both ways, in all three seats, against the same two bots:
+**Does calling its own tools beat being handed the numbers?** No: with a small local model
+(gemma2:2b) it did worse. The model played the same 60 decks both ways, in all three seats, against
+the same two bots:
 
 | Player | bb/100 | 95% interval | Legal, usable decisions | Seconds per decision |
 |---|---|---|---|---|
-| Model, numbers in the prompt | -532 | -1090 to +27 | 76% of 117 | 4.8 |
-| Model, calls its own tools | -1351 | -2307 to -395 | over 99% of 273 | 11.6 |
-| Equity bot, no model | -525 | -1486 to +436 | n/a | n/a |
+| Model, numbers in the prompt | -415 | -711 to -119 | 74% of 312 | 5.3 |
+| Model, calls its own tools | -1465 | -2027 to -902 | 100% of 815 | 11.8 |
+| Equity bot, no model | -72 | -365 to +222 | n/a | n/a |
 
-Deck by deck, tools minus prompt is -819 bb/100, from -1867 to +228: too wide to call. What is clear
-is the cost, 2.4 times as long per decision. The run also found a bug: at first the agent
-kept asking for tools until its steps ran out, and only 17% of its decisions were usable. It now has to
-decide on its last step. The plan was 40 decks, cut to 20 for time. Every deck is in
-`docs/tools_vs_prompt.jsonl`; rerun it with `python scripts/tools_vs_prompt.py`.
+Deck by deck, calling tools cost 1050 bb/100 (95% interval 393 to 1706) and took 2.2 times as long
+per decision. Neither way of using the model beat the plain equity bot. One caution: 26% of the
+replies in the prompt version were not usable moves. Those are played as a check if it is free and a fold if not, so
+that row is partly the default's play. This run does not separate the two effects.
+
+An earlier run of 20 decks gave -819 (from -1867 to +228), too wide to call. So the 60 decks were
+fixed in advance, with new deck numbers (100 to 159), and are reported on their own rather than added
+to the first 20. The first run also found a bug: the agent kept asking for tools until its steps ran
+out, and only 17% of its decisions were usable. It now has to decide on its last step. Every deck is in
+`docs/tools_vs_prompt.jsonl` and `docs/tools_vs_prompt_2.jsonl`; print the table above with
+`python scripts/tools_vs_prompt.py --report --out docs/tools_vs_prompt_2.jsonl`.
 
 **On comparing frontier LLMs:** deliberately out of scope. Benchmarking GPT/Claude/Gemini
 needs tens of thousands of hands per matchup, which costs money on paid APIs and is
