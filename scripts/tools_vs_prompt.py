@@ -18,7 +18,12 @@ no memory. That was tried on decks 9001 and 9002, then the tools arm was played 
 deck 0. The old rows are kept in the results file as "tools_before". The plan was 40 decks; it was
 cut to 20 to save time, after one deck of the new run.
 
+Those 20 decks were too few to call, so a second run was fixed before it started: 60 new decks,
+numbers 100 to 159, reported on their own. Adding decks to the first run until it looked
+clear would find a difference sooner or later even if there is none.
+
     python scripts/tools_vs_prompt.py --model gemma2:2b --decks 20     # needs Ollama
+    python scripts/tools_vs_prompt.py --first 100 --decks 60 --out docs/tools_vs_prompt_2.jsonl
     python scripts/tools_vs_prompt.py --report                         # summary only
 """
 
@@ -112,6 +117,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", default="gemma2:2b")
     ap.add_argument("--decks", type=int, default=20)
+    ap.add_argument("--first", type=int, default=0, help="number of the first deck")
     ap.add_argument("--out", type=Path, default=Path("docs/tools_vs_prompt.jsonl"))
     ap.add_argument("--report", action="store_true", help="summarise the results file and stop")
     args = ap.parse_args()
@@ -124,7 +130,7 @@ def main() -> int:
         except LLMError as e:
             sys.exit(f"cannot reach the model, nothing was played: {e}")
         done = {(r["arm"], r["deck"]) for r in rows}
-        for deck in range(args.decks):
+        for deck in range(args.first, args.first + args.decks):
             for arm in ARMS:
                 if (arm, deck) in done:
                     continue
